@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shopping list</title>
+<meta name="claude:search" content="A daily shopping list app for the phone. Type items to add them, and they sort themselves into supermarket aisles such as fruit and veg, dairy and frozen. Tap the circle to drop an item in the trolley, and re-add regular buys from a row of usual items. Tomato red header over a clean white list, like a grocery checklist or to-buy list.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#16110f);--ink:light-dark(#1c1412,#f3ece8);--mute:light-dark(#6f625d,#a89b95);
+--red:light-dark(#e2412b,#c63a26);--redink:#fff;--line:light-dark(#eee6e2,#2c2421);--soft:light-dark(#fbf3f0,#221a17);
+--lime:#c9f03a;--chip:light-dark(#fff,#221a17)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+header{background:var(--red);color:var(--redink);padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 22px max(16px,env(safe-area-inset-left))}
+.wrap{max-width:640px;margin:0 auto}
+.top{display:flex;align-items:center;gap:12px}
+claude-header{--claude-color:#fff;--claude-background:rgba(255,255,255,.16);margin-inline-start:auto}
+h1{font:700 clamp(34px,9vw,48px)/1.05 "Familjen Grotesk",system-ui,sans-serif;margin:0;letter-spacing:-.01em}
+#sum{margin:6px 0 0;font-size:17px;opacity:.95}
+#sync{font-size:13px;opacity:.85;margin:2px 0 0}
+form#add{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
+form#add .wrap{display:flex;gap:8px}
+#q{flex:1;height:50px;border:2px solid var(--line);border-radius:14px;padding:0 14px;font-size:17px;background:var(--soft)}
+#q:focus{border-color:var(--red);outline:none}
+.btn{height:50px;border:0;border-radius:14px;padding:0 18px;background:var(--red);color:#fff;font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+main{padding:0 max(16px,env(safe-area-inset-right)) 110px max(16px,env(safe-area-inset-left))}
+.usual{margin:14px 0 4px}
+.usual p{margin:0 0 6px;font-size:14px;color:var(--mute);font-weight:600}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.chips button{flex:none;height:40px;border:1.5px solid var(--line);background:var(--chip);border-radius:20px;padding:0 14px;font-size:15px}
+.chips button b{color:var(--red);margin-inline-end:4px}
+h2{font:600 15px/1.2 Figtree,sans-serif;color:var(--mute);margin:22px 0 4px;display:flex;justify-content:space-between}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:12px;min-height:58px;border-bottom:1px solid var(--line)}
+.tick{flex:none;width:44px;height:44px;border:0;background:none;display:grid;place-items:center;padding:0;margin-inline-start:-6px}
+.tick i{width:28px;height:28px;border-radius:50%;border:2.5px solid var(--red);display:grid;place-items:center}
+.tick svg{width:16px;height:16px;opacity:0}
+.done .tick i{background:var(--lime);border-color:var(--lime)}
+.done .tick svg{opacity:1}
+.name{flex:1;text-align:start;border:0;background:none;padding:10px 0;font-size:18px;display:flex;gap:8px;align-items:baseline}
+.name small{font-size:14px;color:var(--mute)}
+.qty{flex:none;font-weight:600;background:var(--soft);border-radius:8px;padding:2px 8px;font-size:15px}
+.done .name span{text-decoration:line-through;color:var(--mute)}
+#trolleyhd button{border:0;background:none;color:var(--red);font-weight:600;font-size:15px;padding:0}
+.empty{text-align:center;padding:36px 8px 10px}
+.empty svg{width:min(220px,60vw);height:auto}
+.empty h3{font:700 26px/1.1 "Familjen Grotesk",sans-serif;margin:14px 0 6px}
+.empty p{color:var(--mute);margin:0}
+#toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translate(-50%,140%);transition:transform .2s;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);z-index:20}
+#toast.on{transform:translate(-50%,0)}
+#toast button{border:0;background:var(--lime);color:#1c1412;font-weight:700;border-radius:10px;height:40px;padding:0 14px}
+#sheet{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.42)}
+#sheet.on{display:flex}
+#sheet form{width:100%;max-width:560px;background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:14px}
+#sheet h3{margin:0;font:700 24px "Familjen Grotesk",sans-serif}
+#sheet label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--mute)}
+#sheet input,#sheet select{height:48px;border:2px solid var(--line);border-radius:12px;padding:0 12px;font-size:16px;background:var(--soft);color:var(--ink)}
+.step{display:flex;align-items:center;gap:10px}
+.step button{width:48px;height:48px;border-radius:12px;border:2px solid var(--line);background:var(--soft);font-size:22px}
+.step output{min-width:40px;text-align:center;font-size:20px;font-weight:600;color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row .btn{flex:1}
+.del{background:transparent;color:var(--red);border:2px solid var(--red)}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top"><h1>Shopping list</h1><claude-header></claude-header></div>
+    <p id="sum">Nothing to get yet</p>
+    <p id="sync">Connecting…</p>
+  </div>
+</header>
+<form id="add" autocomplete="off">
+  <div class="wrap">
+    <input id="q" type="text" enterkeyhint="done" placeholder="Add an item, e.g. 2 lemons" aria-label="Add an item">
+    <button class="btn" type="submit">Add</button>
+  </div>
+</form>
+<main>
+  <div class="wrap">
+    <section class="usual" id="usual" hidden><p>Add again</p><div class="chips" id="chips"></div></section>
+    <div id="list"></div>
+    <div class="empty" id="empty" hidden>
+      <svg viewBox="0 0 220 180" aria-hidden="true">
+        <ellipse cx="110" cy="168" rx="78" ry="9" fill="currentColor" opacity=".08"/>
+        <path d="M62 52c0-26 20-40 48-40s48 14 48 40" fill="none" stroke="#b8321f" stroke-width="8" stroke-linecap="round"/>
+        <rect x="46" y="58" width="128" height="104" rx="12" fill="#e2412b"/>
+        <path d="M46 70a12 12 0 0 1 12-12h104a12 12 0 0 1 12 12v8H46z" fill="#c6371f"/>
+        <rect x="146" y="58" width="28" height="104" rx="0" fill="#000" opacity=".1"/>
+        <circle cx="86" cy="104" r="16" fill="#c9f03a"/><path d="M86 88c4-8 10-10 14-10" stroke="#5a7a12" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <rect x="104" y="96" width="38" height="44" rx="6" fill="#fff"/><rect x="104" y="110" width="38" height="12" fill="#1c1412" opacity=".12"/>
+      </svg>
+      <h3>Nothing on the list</h3>
+      <p>Type what you need above. Items sort into aisles as you add them.</p>
+    </div>
+  </div>
+</main>
+<div id="toast" role="status"><span id="tmsg"></span><button type="button" id="undo">Undo</button></div>
+<div id="sheet">
+  <form id="edit">
+    <h3>Edit item</h3>
+    <label>Name<input id="ename" type="text" required></label>
+    <label>Aisle<select id="ecat"></select></label>
+    <label>Quantity<div class="step"><button type="button" id="minus" aria-label="Less">−</button><output id="eqty">1</output><button type="button" id="plus" aria-label="More">+</button></div></label>
+    <div class="row"><button class="btn del" type="button" id="edel">Remove</button><button class="btn ghost" type="button" id="ecancel">Cancel</button><button class="btn" type="submit">Save</button></div>
+  </form>
+</div>
+<script>
+{
+const CATS=[
+["produce","Fruit & veg","apple banana orange lemon lime grape berry berries strawberr blueberr raspberr melon pear peach plum mango pineapple kiwi avocado tomato potato onion garlic carrot lettuce salad spinach kale broccoli cauliflower cabbage pepper cucumber courgette aubergine mushroom celery leek ginger herb basil coriander parsley mint chilli sweetcorn beans peas spring onion beetroot squash parsnip sweet potato rocket fruit veg"],
+["bakery","Bakery","bread loaf roll bagel baguette croissant muffin wrap tortilla pitta naan crumpet bun cake scone brioche sourdough"],
+["dairy","Dairy & eggs","milk butter cheese cheddar mozzarella parmesan feta halloumi yoghurt yogurt cream egg eggs creme fraiche oat milk"],
+["meat","Meat & fish","chicken beef pork lamb mince bacon sausage ham steak turkey salmon tuna cod fish prawn prawns chorizo salami"],
+["frozen","Frozen","frozen ice cream ice lolly chips fish fingers pizza"],
+["pantry","Cupboard","pasta rice flour sugar oil olive vinegar salt spice cereal oats porridge tin tinned beans lentil chickpea stock soup sauce ketchup mayo mustard jam honey peanut butter noodle couscous coffee tea cocoa stock cube passata gravy"],
+["drinks","Drinks","water juice squash cola lemonade beer wine cider gin tonic fizzy drink"],
+["snacks","Snacks","crisps biscuit biscuits chocolate sweets nuts popcorn crackers snack bar"],
+["house","Household","toilet roll kitchen roll bin bags washing up liquid detergent bleach sponge foil cling film batteries light bulb dishwasher tablets fabric softener cleaner"],
+["care","Toiletries","shampoo conditioner soap shower gel toothpaste toothbrush deodorant razor plasters paracetamol ibuprofen tissues nappies wipes sun cream"],
+["other","Other",""]];
+const PHRASES=Object.entries({"ice cream":"frozen","peanut butter":"pantry","toilet roll":"house","kitchen roll":"house","spring onion":"produce","fish finger":"frozen","sun cream":"care","oat milk":"dairy","washing up":"house","coconut milk":"pantry","baked beans":"pantry","green beans":"produce","frozen peas":"frozen","orange juice":"drinks","apple juice":"drinks","cream cheese":"dairy","chicken stock":"pantry"});
+const CATNAME=Object.fromEntries(CATS.map(c=>[c[0],c[1]]));
+const ORDER=Object.fromEntries(CATS.map((c,i)=>[c[0],i]));
+const KEY="shoplist.v1";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const slug=s=>s.toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"x";
+
+function guess(name){
+  const n=" "+name.toLowerCase()+" ";
+  for(const [p,c] of PHRASES)if(n.includes(p))return c;
+  let best="other",len=0;
+  for(const [k,,words] of CATS){
+    if(!words)continue;
+    for(const w of words.split(" ")){ /* single words */
+      if(w.length>2&&n.includes(w)&&w.length>len){best=k;len=w.length}
+    }
+  }
+  return best;
+}
+function parse(raw){
+  let s=raw.trim().replace(/\s+/g," "),qty=1,m;
+  if(m=s.match(/^(\d{1,3})\s*x?\s+(.+)$/i)){qty=+m[1];s=m[2]}
+  else if(m=s.match(/^(.+?)\s*x\s*(\d{1,3})$/i)){s=m[1];qty=+m[2]}
+  s=s.charAt(0).toUpperCase()+s.slice(1);
+  return {name:s.slice(0,80),qty:Math.max(1,Math.min(99,qty))};
+}
+
+let items={},hist={},mode="pending",db=null,queue=[];
+try{const c=JSON.parse(localStorage.getItem(KEY)||"{}");items=c.items||{};hist=c.hist||{}}catch(e){}
+function cache(){try{localStorage.setItem(KEY,JSON.stringify({items,hist}))}catch(e){}}
+
+function op(kind,path,data){
+  // optimistic local apply
+  const [col,id]=path.split("/");const store=col==="items"?items:hist;
+  if(kind==="delete")delete store[id];
+  else if(kind==="update")store[id]={...store[id],...data};
+  else store[id]={...data};
+  cache();render();
+  if(mode==="pending")queue.push([kind,path,data]);
+  else if(mode==="db")send(kind,path,data);
+}
+function send(kind,path,data){
+  const d=db.doc(path);
+  const p=kind==="delete"?d.delete():kind==="update"?d.update(data):d.set(data);
+  Promise.resolve(p).catch(()=>setSync("Couldn't save a change. Check your connection."));
+}
+
+function addItem(raw){
+  const {name,qty}=parse(raw);if(!name)return;
+  const existing=Object.entries(items).find(([,v])=>!v.done&&v.name.toLowerCase()===name.toLowerCase());
+  if(existing){op("update","items/"+existing[0],{qty:Math.min(99,(existing[1].qty||1)+qty)});toast(name+" is already on the list, quantity raised");return}
+  const h=hist[slug(name)];
+  const cat=h?.cat||guess(name);
+  op("set","items/"+uid(),{name,qty,cat,done:false,created:Date.now()});
+  op("set","hist/"+slug(name),{name,cat,n:(h?.n||0)+1,last:Date.now()});
+}
+
+function render(){
+  const all=Object.entries(items).map(([id,v])=>({id,...v}));
+  const todo=all.filter(i=>!i.done).sort((a,b)=>(ORDER[a.cat]??99)-(ORDER[b.cat]??99)||a.created-b.created);
+  const done=all.filter(i=>i.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+  $("sum").textContent=all.length?`${todo.length} to get · ${done.length} in the trolley`:"Nothing to get yet";
+  $("empty").hidden=all.length>0;
+  const row=i=>`<li class="${i.done?"done":""}" data-id="${esc(i.id)}"><button class="tick" type="button" data-act="tick" aria-label="${i.done?"Put back on list":"Got it"}: ${esc(i.name)}"><i><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="#1c1412" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button><button class="name" type="button" data-act="edit"><span>${esc(i.name)}</span></button>${i.qty>1?`<span class="qty">×${esc(i.qty)}</span>`:""}</li>`;
+  let html="",cur=null,group=[];
+  const flush=()=>{if(group.length)html+=`<h2><span>${esc(CATNAME[cur]||"Other")}</span><span>${group.length}</span></h2><ul>${group.map(row).join("")}</ul>`;group=[]};
+  for(const i of todo){if(i.cat!==cur){flush();cur=i.cat}group.push(i)}flush();
+  if(done.length)html+=`<h2 id="trolleyhd"><span>In the trolley</span><button type="button" data-act="clear">Clear trolley</button></h2><ul>${done.map(row).join("")}</ul>`;
+  $("list").innerHTML=html;
+  const onList=new Set(todo.map(i=>i.name.toLowerCase()));
+  const us=Object.values(hist).filter(h=>!onList.has(h.name.toLowerCase())).sort((a,b)=>b.n-a.n||b.last-a.last).slice(0,14);
+  $("usual").hidden=!us.length;
+  $("chips").innerHTML=us.map(h=>`<button type="button" data-name="${esc(h.name)}"><b>+</b>${esc(h.name)}</button>`).join("");
+}
+
+let undoFn=null,tt=0;
+function toast(msg,fn){$("tmsg").textContent=msg;undoFn=fn||null;$("undo").hidden=!fn;$("toast").classList.add("on");clearTimeout(tt);tt=setTimeout(()=>$("toast").classList.remove("on"),fn?5000:2500)}
+$("undo").addEventListener("click",()=>{if(undoFn)undoFn();undoFn=null;$("toast").classList.remove("on")});
+function setSync(t){$("sync").textContent=t}
+
+$("add").addEventListener("submit",e=>{e.preventDefault();const v=$("q").value;if(!v.trim())return;
+  v.split(/,|\n/).map(s=>s.trim()).filter(Boolean).forEach(addItem);$("q").value="";$("q").focus()});
+$("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(b)addItem(b.dataset.name)});
+$("list").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.act==="clear"){
+    const gone=Object.entries(items).filter(([,v])=>v.done);
+    gone.forEach(([id])=>op("delete","items/"+id));
+    toast(`Cleared ${gone.length} item${gone.length>1?"s":""}`,()=>gone.forEach(([id,v])=>op("set","items/"+id,v)));return}
+  const id=b.closest("li")?.dataset.id;if(!id||!items[id])return;
+  if(b.dataset.act==="tick"){const d=!items[id].done;op("update","items/"+id,{done:d,doneAt:d?Date.now():0})}
+  else openEdit(id);
+});
+
+$("ecat").innerHTML=CATS.map(c=>`<option value="${c[0]}">${esc(c[1])}</option>`).join("");
+let eid=null,eq=1;
+function openEdit(id){eid=id;const i=items[id];$("ename").value=i.name;$("ecat").value=i.cat||"other";eq=i.qty||1;$("eqty").textContent=eq;$("sheet").classList.add("on");$("ename").focus()}
+function closeEdit(){$("sheet").classList.remove("on");eid=null}
+$("minus").addEventListener("click",()=>{eq=Math.max(1,eq-1);$("eqty").textContent=eq});
+$("plus").addEventListener("click",()=>{eq=Math.min(99,eq+1);$("eqty").textContent=eq});
+$("ecancel").addEventListener("click",closeEdit);
+$("sheet").addEventListener("click",e=>{if(e.target.id==="sheet")closeEdit()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&eid)closeEdit()});
+$("edit").addEventListener("submit",e=>{e.preventDefault();if(!eid||!items[eid])return closeEdit();
+  const name=$("ename").value.trim().slice(0,80)||items[eid].name,cat=$("ecat").value;
+  op("update","items/"+eid,{name,cat,qty:eq});
+  const h=hist[slug(name)];op("set","hist/"+slug(name),{name,cat,n:h?.n||1,last:Date.now()});
+  closeEdit()});
+$("edel").addEventListener("click",()=>{if(!eid)return;const id=eid,v={...items[id]};op("delete","items/"+id);closeEdit();
+  toast(`Removed ${v.name}`,()=>op("set","items/"+id,v))});
+
+render();
+
+function local(msg){mode="local";queue=[];setSync(msg)}
+const timer=setTimeout(()=>{if(mode==="pending")setSync("Still connecting… changes will save when it's ready")},10000);
+(async()=>{
+  try{db=window.claude?.use?await window.claude.use("db"):null}catch(e){db=null}
+  clearTimeout(timer);
+  if(!db){mode="local";setSync("Saved on this device only");return}
+  let first={items:false,hist:false};
+  const start=()=>{if(first.items&&first.hist&&mode==="pending"){mode="db";const q=queue;queue=[];q.forEach(a=>send(...a));setSync("Synced across your devices")}};
+  const sub=(col,key)=>db.collection(col).onSnapshot(snap=>{
+    const next={};snap.docs.forEach(d=>{next[d.id]=d.data()});
+    if(!snap.metadata?.fromCache||Object.keys(next).length){
+      if(key==="items")items=next;else hist=next;
+      // keep queued optimistic writes visible until flushed
+      if(mode==="pending")queue.forEach(([k,p,d])=>{const [c,id]=p.split("/");if(c!==col)return;const s=key==="items"?items:hist;if(k==="delete")delete s[id];else if(k==="update")s[id]={...s[id],...d};else s[id]={...d}});
+      cache();
+      if(!eid)render();else if(!items[eid])closeEdit(),render();
+    }
+    if(!snap.metadata?.fromCache){first[key]=true;start()}
+  },()=>{if(mode!=="db")local("Couldn't reach sync. Saved on this device only")});
+  sub("items","items");sub("hist","hist");
+})();
+}
+</script>
+</body>
+</html>
