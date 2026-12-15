@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Shopping list</title>
-<meta name="claude:search" content="A daily shopping list app for the phone. Type items to add them, and they sort themselves into supermarket aisles such as flowers, fruit and veg, deli counters, dairy and frozen, in an aisle order you can rearrange to match your shop. Tap the circle to drop an item in the trolley, and re-add regular buys from a row of usual items. Tomato red header over a clean white list, like a grocery checklist or to-buy list.">
+<meta name="claude:search" content="A daily shopping list app for the phone. Type items to add them, and they sort themselves into supermarket aisles such as fruit, veg, salad, fish, cheese and frozen, in an aisle order you can rearrange to match your shop. Tap the circle to drop an item in the trolley, and re-add regular buys from a row of usual items. Tomato red header over a clean white list, like a grocery checklist or to-buy list.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600&display=swap">
 <style>
@@ -125,24 +125,42 @@ li{display:flex;align-items:center;gap:12px;min-height:58px;border-bottom:1px so
 <script>
 {
 const CATS=[
+["fruit","Fruit","apple apples banana orange lemon lime grape grapes berries strawberr blueberr raspberr blackberr melon pear peach nectarine plum mango pineapple kiwi clementine satsuma cherries cherry grapefruit pomegranate fig figs dates passion fruit"],
+["veg","Veg","potato potatoes onion garlic carrot broccoli cauliflower cabbage courgette aubergine mushroom celery leek ginger chilli sweetcorn beans peas beetroot squash parsnip swede sprouts kale spinach asparagus fennel shallot pepper peppers sweet potato butternut leeks veg vegetables"],
+["salad","Salad","lettuce salad rocket cucumber tomato tomatoes radish watercress spring onion avocado baby leaf leaves beansprouts cress"],
+["herbs","Herbs","basil coriander parsley mint dill chives thyme rosemary sage tarragon fresh herbs"],
+["fish","Fish & seafood","salmon tuna cod haddock fish prawn prawns mussels scallops seabass sea bass mackerel trout smoked salmon crab squid seafood"],
+["chicken","Chicken","chicken thighs breast breasts drumsticks wings turkey duck"],
+["pork","Pork","pork sausage sausages bacon gammon ribs"],
+["beef","Beef","beef mince steak brisket burger burgers sirloin rump"],
+["lamb","Lamb","lamb"],
+["cured","Cured meats","ham salami chorizo prosciutto serrano parma pancetta pastrami cured"],
+["cheese","Cheese","cheese cheddar mozzarella parmesan feta halloumi brie camembert stilton gruyere ricotta mascarpone goats cheese"],
+["crisps","Crisps","crisps tortilla chips kettle hula pretzels popcorn nuts"],
+["chocolate","Chocolate & sweets","chocolate sweets fudge mints"],
+["yogurt","Yogurt","yogurt yoghurt yogurts yoghurts greek kefir"],
+["milk","Milk, butter & eggs","milk butter cream egg eggs creme fraiche oat milk"],
+["frozen","Frozen","frozen ice cream ice lolly fish fingers oven chips"],
+["spices","Dried herbs & spices","dried spice spices oregano cumin paprika cinnamon turmeric nutmeg curry powder chilli flakes salt black pepper bay leaves mixed herbs"],
+["condiments","Condiments","ketchup mayo mayonnaise mustard vinegar olive oil oil soy sauce sauce chutney relish pesto dressing hot sauce worcestershire honey jam marmalade"],
+["pharmacy","Pharmacy & toiletries","paracetamol ibuprofen plasters medicine vitamins shampoo conditioner soap shower gel toothpaste toothbrush deodorant razor tissues nappies wipes sun cream"],
+["house","Household","toilet roll kitchen roll bin bags washing up liquid detergent bleach sponge foil cling film batteries light bulb dishwasher tablets fabric softener cleaner laundry"],
+["biscuits","Biscuits","biscuit biscuits digestives cookies crackers oatcakes shortbread"],
+["coffee","Coffee & tea","coffee beans ground coffee pods tea teabags tea bags decaf"],
+["baking","Baking","flour sugar baking powder yeast icing sugar caster sugar bicarbonate vanilla cocoa"],
+["wine","Wine & beer","wine prosecco champagne beer cider gin vodka whisky rum spirits"],
+["bakery","Bakery","bread loaf roll rolls bagel baguette croissant muffin wrap wraps tortilla wraps pitta naan crumpet crumpets bun cake scone brioche sourdough"],
+["deli","Deli & counters","olives houmous hummus pate quiche antipasti deli counter"],
+["chilled","Chilled & ready meals","ready meal fresh pasta dip coleslaw fresh soup gnocchi pizza"],
+["cupboard","Cupboard","pasta rice tin tins tinned lentil lentils chickpea chickpeas stock soup cereal oats porridge noodle noodles couscous passata gravy peanut butter baked beans"],
+["drinks","Soft drinks","water juice squash cola lemonade tonic fizzy sparkling"],
 ["flowers","Flowers & plants","flowers flower tulips roses daffodils bouquet plant orchid"],
-["produce","Fruit & veg","apple banana orange lemon lime grape berry berries strawberr blueberr raspberr melon pear peach plum mango pineapple kiwi avocado tomato potato onion garlic carrot lettuce salad spinach kale broccoli cauliflower cabbage pepper cucumber courgette aubergine mushroom celery leek ginger herb basil coriander parsley mint chilli sweetcorn beans peas spring onion beetroot squash parsnip sweet potato rocket fruit veg"],
-["bakery","Bakery","bread loaf roll bagel baguette croissant muffin wrap tortilla pitta naan crumpet bun cake scone brioche sourdough"],
-["deli","Deli & counters","olives houmous hummus pate quiche antipasti prosciutto serrano parma deli counter"],
-["chilled","Chilled & ready meals","ready meal fresh pasta pesto dip coleslaw fresh soup pizza base gnocchi"],
-["dairy","Dairy & eggs","milk butter cheese cheddar mozzarella parmesan feta halloumi yoghurt yogurt cream egg eggs creme fraiche oat milk"],
-["meat","Meat & fish","chicken beef pork lamb mince bacon sausage ham steak turkey salmon tuna cod fish prawn prawns chorizo salami"],
-["frozen","Frozen","frozen ice cream ice lolly chips fish fingers pizza"],
-["pantry","Cupboard","pasta rice flour sugar oil olive vinegar salt spice cereal oats porridge tin tinned beans lentil chickpea stock soup sauce ketchup mayo mustard jam honey peanut butter noodle couscous coffee tea cocoa stock cube passata gravy"],
-["drinks","Drinks","water juice squash cola lemonade beer wine prosecco champagne cider gin tonic fizzy drink"],
-["snacks","Snacks","crisps biscuit biscuits chocolate sweets nuts popcorn crackers snack bar"],
-["house","Household","toilet roll kitchen roll bin bags washing up liquid detergent bleach sponge foil cling film batteries light bulb dishwasher tablets fabric softener cleaner"],
-["care","Toiletries","shampoo conditioner soap shower gel toothpaste toothbrush deodorant razor plasters paracetamol ibuprofen tissues nappies wipes sun cream"],
 ["other","Other",""]];
-const PHRASES=Object.entries({"ice cream":"frozen","peanut butter":"pantry","toilet roll":"house","kitchen roll":"house","spring onion":"produce","fish finger":"frozen","sun cream":"care","oat milk":"dairy","washing up":"house","coconut milk":"pantry","baked beans":"pantry","green beans":"produce","frozen peas":"frozen","orange juice":"drinks","apple juice":"drinks","cream cheese":"dairy","chicken stock":"pantry"});
+const PHRASES=Object.entries({"ice cream":"frozen","peanut butter":"cupboard","toilet roll":"house","kitchen roll":"house","spring onion":"salad","fish finger":"frozen","sun cream":"pharmacy","oat milk":"milk","washing up":"house","coconut milk":"cupboard","baked beans":"cupboard","green beans":"veg","frozen peas":"frozen","orange juice":"drinks","apple juice":"drinks","cream cheese":"cheese","chicken stock":"cupboard","stock cube":"cupboard","black pepper":"spices","mixed herbs":"spices","dried herbs":"spices","goats cheese":"cheese","smoked salmon":"fish","oven chips":"frozen","tortilla chips":"crisps","olive oil":"condiments","hot cross":"bakery","chocolate biscuit":"biscuits","dark chocolate":"chocolate","sweet potato":"veg","passion fruit":"fruit","icing sugar":"baking","caster sugar":"baking","coffee beans":"coffee"});
 const CATNAME=Object.fromEntries(CATS.map(c=>[c[0],c[1]]));
-const DEF=Object.fromEntries("flowers produce bakery meat deli chilled dairy pantry snacks drinks frozen house care other".split(" ").map((c,i)=>[c,i]));
-const rank=c=>{const o=settings.order?.order||[];const i=o.indexOf(c);return i<0?100+(DEF[c]??99):i};
+const DEF=Object.fromEntries(CATS.map((c,i)=>[c[0],i]));
+const catOf=(c,name)=>CATNAME[c]?c:guess(name);
+const rank=c=>{const o=settings.aisles?.order||[];const i=o.indexOf(c);return i<0?100+(DEF[c]??99):i};
 const aisleKeys=()=>CATS.map(c=>c[0]).sort((a,b)=>rank(a)-rank(b));
 const KEY="shoplist.v1";
 const $=id=>document.getElementById(id);
@@ -195,13 +213,13 @@ function addItem(raw){
   const existing=Object.entries(items).find(([,v])=>!v.done&&v.name.toLowerCase()===name.toLowerCase());
   if(existing){op("update","items/"+existing[0],{qty:Math.min(99,(existing[1].qty||1)+qty)});toast(name+" is already on the list, quantity raised");return}
   const h=hist[slug(name)];
-  const cat=h?.cat||guess(name);
+  const cat=h?catOf(h.cat,name):guess(name);
   op("set","items/"+uid(),{name,qty,cat,done:false,created:Date.now()});
   op("set","hist/"+slug(name),{name,cat,n:(h?.n||0)+1,last:Date.now()});
 }
 
 function render(){
-  const all=Object.entries(items).map(([id,v])=>({id,...v}));
+  const all=Object.entries(items).map(([id,v])=>({id,...v,cat:catOf(v.cat,v.name)}));
   const todo=all.filter(i=>!i.done).sort((a,b)=>rank(a.cat)-rank(b.cat)||a.created-b.created);
   const done=all.filter(i=>i.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   $("sum").textContent=all.length?`${todo.length} to get · ${done.length} in the trolley`:"Nothing to get yet";
@@ -239,7 +257,7 @@ $("list").addEventListener("click",e=>{
 
 $("ecat").innerHTML=CATS.map(c=>`<option value="${c[0]}">${esc(c[1])}</option>`).join("");
 let eid=null,eq=1;
-function openEdit(id){eid=id;const i=items[id];$("ename").value=i.name;$("ecat").value=i.cat||"other";eq=i.qty||1;$("eqty").textContent=eq;$("sheet").classList.add("on");$("ename").focus()}
+function openEdit(id){eid=id;const i=items[id];$("ename").value=i.name;$("ecat").value=catOf(i.cat,i.name);eq=i.qty||1;$("eqty").textContent=eq;$("sheet").classList.add("on");$("ename").focus()}
 function closeEdit(){$("sheet").classList.remove("on");eid=null}
 $("minus").addEventListener("click",()=>{eq=Math.max(1,eq-1);$("eqty").textContent=eq});
 $("plus").addEventListener("click",()=>{eq=Math.min(99,eq+1);$("eqty").textContent=eq});
@@ -258,8 +276,8 @@ function orender(){const k=aisleKeys();$("olist").innerHTML=k.map((c,i)=>`<li da
 $("aisles").addEventListener("click",()=>{orender();$("osheet").classList.add("on")});
 $("odone").addEventListener("click",()=>$("osheet").classList.remove("on"));
 $("osheet").addEventListener("click",e=>{if(e.target.id==="osheet")$("osheet").classList.remove("on")});
-$("oreset").addEventListener("click",()=>{op("delete","settings/order");orender()});
-$("olist").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const k=aisleKeys(),c=b.closest("li").dataset.c,i=k.indexOf(c),j=i+ +b.dataset.d;if(j<0||j>=k.length)return;[k[i],k[j]]=[k[j],k[i]];op("set","settings/order",{order:k});orender();$("olist").querySelector(`li[data-c="${c}"] button[data-d="${b.dataset.d}"]`)?.focus()});
+$("oreset").addEventListener("click",()=>{op("delete","settings/aisles");orender()});
+$("olist").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const k=aisleKeys(),c=b.closest("li").dataset.c,i=k.indexOf(c),j=i+ +b.dataset.d;if(j<0||j>=k.length)return;[k[i],k[j]]=[k[j],k[i]];op("set","settings/aisles",{order:k});orender();$("olist").querySelector(`li[data-c="${c}"] button[data-d="${b.dataset.d}"]`)?.focus()});
 
 render();
 
