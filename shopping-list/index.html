@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Shopping list</title>
-<meta name="claude:search" content="A daily shopping list app for the phone. Type items to add them, and they sort themselves into supermarket aisles such as fruit, veg, salad, fish, cheese and frozen, in an aisle order you can rearrange to match your shop. Tap the circle to drop an item in the trolley, and re-add regular buys from a row of usual items. Deep plum header over a clean white list, like a grocery checklist or to-buy list.">
+<meta name="claude:search" content="A daily shopping list app for the phone. Type items to add them, and they sort themselves into supermarket aisles such as fruit, veg, salad, fish, cheese and frozen, in an aisle order you can rearrange to match your shop. Tap the circle to drop an item in the trolley, and re-add regular buys from a row of usual items. Deep green header over a clean white list, like a grocery checklist or to-buy list.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#141013);--ink:light-dark(#1c1412,#f3ece8);--mute:light-dark(#6f625d,#a89b95);
---red:light-dark(#3b1f3a,#4a2848);--ring:light-dark(#3b1f3a,#d4b3d1);--redink:#fff;--line:light-dark(#ece6ea,#2c242a);--soft:light-dark(#f7f2f6,#221a20);
---lime:#c9f03a;--chip:light-dark(#fff,#221a17)}
+--bg:light-dark(#ffffff,#0f1412);--ink:light-dark(#1c1412,#f3ece8);--mute:light-dark(#6f625d,#a89b95);
+--red:light-dark(#1d4a3a,#245a47);--ring:light-dark(#1d4a3a,#9fd3bd);--redink:#fff;--line:light-dark(#e3ebe7,#24302b);--soft:light-dark(#f1f6f3,#18221e);
+--lime:#c9f03a;--chip:light-dark(#fff,#18221e)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -98,9 +98,9 @@ li{display:flex;align-items:center;gap:12px;min-height:58px;border-bottom:1px so
     <div class="empty" id="empty" hidden>
       <svg viewBox="0 0 220 180" aria-hidden="true">
         <ellipse cx="110" cy="168" rx="78" ry="9" fill="currentColor" opacity=".08"/>
-        <path d="M62 52c0-26 20-40 48-40s48 14 48 40" fill="none" stroke="#3b1f3a" stroke-width="8" stroke-linecap="round"/>
-        <rect x="46" y="58" width="128" height="104" rx="12" fill="#5a3358"/>
-        <path d="M46 70a12 12 0 0 1 12-12h104a12 12 0 0 1 12 12v8H46z" fill="#4a2848"/>
+        <path d="M62 52c0-26 20-40 48-40s48 14 48 40" fill="none" stroke="#163a2d" stroke-width="8" stroke-linecap="round"/>
+        <rect x="46" y="58" width="128" height="104" rx="12" fill="#2a6a52"/>
+        <path d="M46 70a12 12 0 0 1 12-12h104a12 12 0 0 1 12 12v8H46z" fill="#1d4a3a"/>
         <rect x="146" y="58" width="28" height="104" rx="0" fill="#000" opacity=".1"/>
         <circle cx="86" cy="104" r="16" fill="#c9f03a"/><path d="M86 88c4-8 10-10 14-10" stroke="#5a7a12" stroke-width="4" fill="none" stroke-linecap="round"/>
         <rect x="104" y="96" width="38" height="44" rx="6" fill="#fff"/><rect x="104" y="110" width="38" height="12" fill="#1c1412" opacity=".12"/>
