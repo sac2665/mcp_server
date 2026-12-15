@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Shopping list</title>
-<meta name="claude:search" content="A daily shopping list app for the phone. Type items to add them, and they sort themselves into supermarket aisles such as fruit and veg, dairy and frozen. Tap the circle to drop an item in the trolley, and re-add regular buys from a row of usual items. Tomato red header over a clean white list, like a grocery checklist or to-buy list.">
+<meta name="claude:search" content="A daily shopping list app for the phone. Type items to add them, and they sort themselves into supermarket aisles such as flowers, fruit and veg, deli counters, dairy and frozen, in an aisle order you can rearrange to match your shop. Tap the circle to drop an item in the trolley, and re-add regular buys from a row of usual items. Tomato red header over a clean white list, like a grocery checklist or to-buy list.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600&display=swap">
 <style>
@@ -58,8 +58,12 @@ li{display:flex;align-items:center;gap:12px;min-height:58px;border-bottom:1px so
 #toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translate(-50%,140%);transition:transform .2s;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);z-index:20}
 #toast.on{transform:translate(-50%,0)}
 #toast button{border:0;background:var(--lime);color:#1c1412;font-weight:700;border-radius:10px;height:40px;padding:0 14px}
-#sheet{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.42)}
-#sheet.on{display:flex}
+#sheet,.sheet{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.42)}
+#sheet.on,.sheet.on{display:flex}
+.panel{width:100%;max-width:560px;max-height:88vh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:12px}
+.panel h3{margin:0;font:700 24px "Familjen Grotesk",sans-serif}.hint{margin:0;color:var(--mute)}
+#olist li{min-height:52px;gap:6px}#olist span{flex:1;font-size:17px}#olist button{width:44px;height:44px;border:2px solid var(--line);border-radius:12px;background:var(--soft);font-size:18px}#olist button:disabled{opacity:.3}
+#aisles{margin-top:28px;width:100%}
 #sheet form{width:100%;max-width:560px;background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:14px}
 #sheet h3{margin:0;font:700 24px "Familjen Grotesk",sans-serif}
 #sheet label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--mute)}
@@ -104,8 +108,10 @@ li{display:flex;align-items:center;gap:12px;min-height:58px;border-bottom:1px so
       <h3>Nothing on the list</h3>
       <p>Type what you need above. Items sort into aisles as you add them.</p>
     </div>
+    <button class="btn ghost" id="aisles" type="button">Change aisle order</button>
   </div>
 </main>
+<div id="osheet" class="sheet"><div class="panel"><h3>Aisle order</h3><p class="hint">Put the aisles in the order you walk round your shop.</p><ul id="olist"></ul><div class="row"><button class="btn ghost" type="button" id="oreset">Reset</button><button class="btn" type="button" id="odone">Done</button></div></div></div>
 <div id="toast" role="status"><span id="tmsg"></span><button type="button" id="undo">Undo</button></div>
 <div id="sheet">
   <form id="edit">
@@ -119,20 +125,25 @@ li{display:flex;align-items:center;gap:12px;min-height:58px;border-bottom:1px so
 <script>
 {
 const CATS=[
+["flowers","Flowers & plants","flowers flower tulips roses daffodils bouquet plant orchid"],
 ["produce","Fruit & veg","apple banana orange lemon lime grape berry berries strawberr blueberr raspberr melon pear peach plum mango pineapple kiwi avocado tomato potato onion garlic carrot lettuce salad spinach kale broccoli cauliflower cabbage pepper cucumber courgette aubergine mushroom celery leek ginger herb basil coriander parsley mint chilli sweetcorn beans peas spring onion beetroot squash parsnip sweet potato rocket fruit veg"],
 ["bakery","Bakery","bread loaf roll bagel baguette croissant muffin wrap tortilla pitta naan crumpet bun cake scone brioche sourdough"],
+["deli","Deli & counters","olives houmous hummus pate quiche antipasti prosciutto serrano parma deli counter"],
+["chilled","Chilled & ready meals","ready meal fresh pasta pesto dip coleslaw fresh soup pizza base gnocchi"],
 ["dairy","Dairy & eggs","milk butter cheese cheddar mozzarella parmesan feta halloumi yoghurt yogurt cream egg eggs creme fraiche oat milk"],
 ["meat","Meat & fish","chicken beef pork lamb mince bacon sausage ham steak turkey salmon tuna cod fish prawn prawns chorizo salami"],
 ["frozen","Frozen","frozen ice cream ice lolly chips fish fingers pizza"],
 ["pantry","Cupboard","pasta rice flour sugar oil olive vinegar salt spice cereal oats porridge tin tinned beans lentil chickpea stock soup sauce ketchup mayo mustard jam honey peanut butter noodle couscous coffee tea cocoa stock cube passata gravy"],
-["drinks","Drinks","water juice squash cola lemonade beer wine cider gin tonic fizzy drink"],
+["drinks","Drinks","water juice squash cola lemonade beer wine prosecco champagne cider gin tonic fizzy drink"],
 ["snacks","Snacks","crisps biscuit biscuits chocolate sweets nuts popcorn crackers snack bar"],
 ["house","Household","toilet roll kitchen roll bin bags washing up liquid detergent bleach sponge foil cling film batteries light bulb dishwasher tablets fabric softener cleaner"],
 ["care","Toiletries","shampoo conditioner soap shower gel toothpaste toothbrush deodorant razor plasters paracetamol ibuprofen tissues nappies wipes sun cream"],
 ["other","Other",""]];
 const PHRASES=Object.entries({"ice cream":"frozen","peanut butter":"pantry","toilet roll":"house","kitchen roll":"house","spring onion":"produce","fish finger":"frozen","sun cream":"care","oat milk":"dairy","washing up":"house","coconut milk":"pantry","baked beans":"pantry","green beans":"produce","frozen peas":"frozen","orange juice":"drinks","apple juice":"drinks","cream cheese":"dairy","chicken stock":"pantry"});
 const CATNAME=Object.fromEntries(CATS.map(c=>[c[0],c[1]]));
-const ORDER=Object.fromEntries(CATS.map((c,i)=>[c[0],i]));
+const DEF=Object.fromEntries("flowers produce bakery meat deli chilled dairy pantry snacks drinks frozen house care other".split(" ").map((c,i)=>[c,i]));
+const rank=c=>{const o=settings.order?.order||[];const i=o.indexOf(c);return i<0?100+(DEF[c]??99):i};
+const aisleKeys=()=>CATS.map(c=>c[0]).sort((a,b)=>rank(a)-rank(b));
 const KEY="shoplist.v1";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -159,13 +170,13 @@ function parse(raw){
   return {name:s.slice(0,80),qty:Math.max(1,Math.min(99,qty))};
 }
 
-let items={},hist={},mode="pending",db=null,queue=[];
-try{const c=JSON.parse(localStorage.getItem(KEY)||"{}");items=c.items||{};hist=c.hist||{}}catch(e){}
-function cache(){try{localStorage.setItem(KEY,JSON.stringify({items,hist}))}catch(e){}}
+let items={},hist={},settings={},mode="pending",db=null,queue=[];
+try{const c=JSON.parse(localStorage.getItem(KEY)||"{}");items=c.items||{};hist=c.hist||{};settings=c.settings||{}}catch(e){}
+function cache(){try{localStorage.setItem(KEY,JSON.stringify({items,hist,settings}))}catch(e){}}
 
 function op(kind,path,data){
   // optimistic local apply
-  const [col,id]=path.split("/");const store=col==="items"?items:hist;
+  const [col,id]=path.split("/");const store=col==="items"?items:col==="hist"?hist:settings;
   if(kind==="delete")delete store[id];
   else if(kind==="update")store[id]={...store[id],...data};
   else store[id]={...data};
@@ -191,7 +202,7 @@ function addItem(raw){
 
 function render(){
   const all=Object.entries(items).map(([id,v])=>({id,...v}));
-  const todo=all.filter(i=>!i.done).sort((a,b)=>(ORDER[a.cat]??99)-(ORDER[b.cat]??99)||a.created-b.created);
+  const todo=all.filter(i=>!i.done).sort((a,b)=>rank(a.cat)-rank(b.cat)||a.created-b.created);
   const done=all.filter(i=>i.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   $("sum").textContent=all.length?`${todo.length} to get · ${done.length} in the trolley`:"Nothing to get yet";
   $("empty").hidden=all.length>0;
@@ -243,6 +254,13 @@ $("edit").addEventListener("submit",e=>{e.preventDefault();if(!eid||!items[eid])
 $("edel").addEventListener("click",()=>{if(!eid)return;const id=eid,v={...items[id]};op("delete","items/"+id);closeEdit();
   toast(`Removed ${v.name}`,()=>op("set","items/"+id,v))});
 
+function orender(){const k=aisleKeys();$("olist").innerHTML=k.map((c,i)=>`<li data-c="${c}"><span>${esc(CATNAME[c])}</span><button type="button" data-d="-1" aria-label="Move ${esc(CATNAME[c])} up" ${i?"":"disabled"}>↑</button><button type="button" data-d="1" aria-label="Move ${esc(CATNAME[c])} down" ${i<k.length-1?"":"disabled"}>↓</button></li>`).join("")}
+$("aisles").addEventListener("click",()=>{orender();$("osheet").classList.add("on")});
+$("odone").addEventListener("click",()=>$("osheet").classList.remove("on"));
+$("osheet").addEventListener("click",e=>{if(e.target.id==="osheet")$("osheet").classList.remove("on")});
+$("oreset").addEventListener("click",()=>{op("delete","settings/order");orender()});
+$("olist").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const k=aisleKeys(),c=b.closest("li").dataset.c,i=k.indexOf(c),j=i+ +b.dataset.d;if(j<0||j>=k.length)return;[k[i],k[j]]=[k[j],k[i]];op("set","settings/order",{order:k});orender();$("olist").querySelector(`li[data-c="${c}"] button[data-d="${b.dataset.d}"]`)?.focus()});
+
 render();
 
 function local(msg){mode="local";queue=[];setSync(msg)}
@@ -251,20 +269,21 @@ const timer=setTimeout(()=>{if(mode==="pending")setSync("Still connecting… cha
   try{db=window.claude?.use?await window.claude.use("db"):null}catch(e){db=null}
   clearTimeout(timer);
   if(!db){mode="local";setSync("Saved on this device only");return}
-  let first={items:false,hist:false};
-  const start=()=>{if(first.items&&first.hist&&mode==="pending"){mode="db";const q=queue;queue=[];q.forEach(a=>send(...a));setSync("Synced across your devices")}};
+  let first={items:false,hist:false,settings:false};
+  const start=()=>{if(first.items&&first.hist&&first.settings&&mode==="pending"){mode="db";const q=queue;queue=[];q.forEach(a=>send(...a));setSync("Synced across your devices")}};
   const sub=(col,key)=>db.collection(col).onSnapshot(snap=>{
     const next={};snap.docs.forEach(d=>{next[d.id]=d.data()});
     if(!snap.metadata?.fromCache||Object.keys(next).length){
-      if(key==="items")items=next;else hist=next;
+      if(key==="items")items=next;else if(key==="hist")hist=next;else settings=next;
       // keep queued optimistic writes visible until flushed
-      if(mode==="pending")queue.forEach(([k,p,d])=>{const [c,id]=p.split("/");if(c!==col)return;const s=key==="items"?items:hist;if(k==="delete")delete s[id];else if(k==="update")s[id]={...s[id],...d};else s[id]={...d}});
+      if(mode==="pending")queue.forEach(([k,p,d])=>{const [c,id]=p.split("/");if(c!==col)return;const s=key==="items"?items:key==="hist"?hist:settings;if(k==="delete")delete s[id];else if(k==="update")s[id]={...s[id],...d};else s[id]={...d}});
       cache();
+      if($("osheet").classList.contains("on"))orender();
       if(!eid)render();else if(!items[eid])closeEdit(),render();
     }
     if(!snap.metadata?.fromCache){first[key]=true;start()}
   },()=>{if(mode!=="db")local("Couldn't reach sync. Saved on this device only")});
-  sub("items","items");sub("hist","hist");
+  sub("items","items");sub("hist","hist");sub("settings","settings");
 })();
 }
 </script>
