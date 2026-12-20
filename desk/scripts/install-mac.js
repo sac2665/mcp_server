@@ -59,6 +59,8 @@ set('CFBundleDisplayName', 'Desk');
 set('CFBundleIdentifier', 'app.desk.mac');
 set('CFBundleIconFile', 'desk.icns');
 set('CFBundleShortVersionString', pkg.version);
+set('NSLocationUsageDescription', 'Desk shows the weather where you are.');
+set('NSLocationWhenInUseUsageDescription', 'Desk shows the weather where you are.');
 
 const iconset = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-')) + '/desk.iconset';
 fs.mkdirSync(iconset);

@@ -99,6 +99,12 @@ Desk reads new texts from the Messages database on your Mac, read-only, looks fo
 
 Grok Bot, PowerPoint, Excel, Chrome, Messages, Music and Podcasts show their real icons, read from the apps installed on your Mac. Music and Podcasts open normally; the others snap beside Desk.
 
+## Weather and deliveries on the home page
+
+**Weather** comes from Open-Meteo. In the UK it uses the Met Office's own 2 km model (UKV), the most accurate short-range forecast for the UK; elsewhere it uses the best local model. Desk asks macOS for your location. If that isn't allowed, type your town once in the card. Click the place name to change it.
+
+**Deliveries** come from the order and shipping emails in Apple's Mail app. Add your email accounts to Mail (Mail, Settings, Accounts), and Desk finds Amazon orders, Shopify shop orders and courier emails (Royal Mail, Evri, DPD, DHL, UPS and others), works out when each is due and links to the tracking page. Desk keeps Mail open in the background so new emails keep arriving. It uses the same Full Disk Access as login codes, reads only recent order emails and keeps everything on your Mac. Hover a delivery and click × to hide it.
+
 ## Things worth knowing
 
 - **Ask all.** Type a question on the Home screen (or ⌘K, then pick "Ask all") and Desk opens Claude and ChatGPT side by side with the question filled in. Grok Bot is a Mac app, so Desk copies the question and opens Grok Bot: press ⌘V to paste it. The Claude and ChatGPT part works through each site's `?q=` link, so if one of them changes that, the app still opens but you'll paste the question yourself.

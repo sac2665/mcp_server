@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('desk', {
   swapDisplay: () => ipcRenderer.invoke('desk:swap-display'),
   popout: (url, partition) => ipcRenderer.invoke('desk:popout', url, partition),
   fetchText: (url) => ipcRenderer.invoke('desk:fetch-text', url),
+  deliveries: (opts) => ipcRenderer.invoke('desk:deliveries', opts),
   onShortcut: (fn) => ipcRenderer.on('desk:shortcut', (_e, k) => fn(k)),
   pty: {
     spawn: (opts) => ipcRenderer.invoke('pty:spawn', opts),

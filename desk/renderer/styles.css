@@ -596,3 +596,49 @@ kbd { background: #222; border-color: #2c2c2c; border-radius: 6px; }
 .cal-today { height: 28px; border-radius: 14px; }
 .cal-chip { height: 26px; border-radius: 13px; }
 .fake-term .cur { background: var(--accent); } .fake-term b { color: var(--accent); }
+
+/* ---------- Sidebar: all four buttons along the top ---------- */
+.side-top { gap: 6px; }
+.side-top .round-btn { flex: none; }
+
+/* ---------- Home: weather and deliveries ---------- */
+.home-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 4px 0 22px; text-align: left; }
+.hcard { background: var(--panel); border-radius: 20px; padding: 14px 16px 12px; min-height: 150px; display: flex; flex-direction: column; }
+.hc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.hc-head h4 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.hc-link { background: none; border: 0; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; padding: 2px 6px; border-radius: 8px; }
+.hc-link:hover { color: var(--text); background: rgba(255,255,255,.06); }
+.hc-link.inline { padding: 0; color: var(--accent); }
+.hc-note { margin: 4px 0 8px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.hc-src { margin: auto 0 0; padding-top: 8px; font-size: 11px; color: var(--muted); opacity: .7; }
+.hc-btn { align-self: flex-start; }
+
+.wx-now { display: flex; align-items: center; gap: 12px; }
+.wx-icon { font-size: 34px; line-height: 1; }
+.wx-temp { font-size: 40px; font-weight: 250; letter-spacing: -.03em; line-height: 1; }
+.wx-desc { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.wx-desc b { color: var(--text); font-size: 13.5px; font-weight: 500; }
+.wx-hours { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 12px; text-align: center; }
+.wx-hours span { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.wx-hours small { color: var(--muted); font-size: 11px; }
+.wx-hours i { font-style: normal; font-size: 16px; }
+.wx-hours b { font-weight: 500; }
+.wx-where { display: flex; gap: 8px; margin: 4px 0 6px; }
+.wx-where input { flex: 1; height: 34px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--text); padding: 0 12px; font: inherit; font-size: 13.5px; outline: none; }
+.wx-where input:focus { border-color: var(--accent); }
+
+.dl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.dl { display: flex; align-items: center; gap: 10px; padding: 6px 6px; margin: 0 -6px; border-radius: 10px; }
+.dl[data-url] { cursor: pointer; }
+.dl[data-url]:hover { background: rgba(255,255,255,.05); }
+.dl-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); opacity: .6; }
+.dl.s-shipped .dl-dot { background: #6aa8ff; opacity: 1; }
+.dl.s-out .dl-dot { background: var(--accent); opacity: 1; box-shadow: 0 0 0 4px rgba(246,160,58,.18); }
+.dl.s-delivered .dl-dot { background: #3fae6a; opacity: 1; }
+.dl-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.dl-text b { font-weight: 500; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-text span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl.s-out .dl-text span { color: var(--accent); }
+.dl-hide { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; opacity: 0; padding: 0 4px; }
+.dl:hover .dl-hide { opacity: .8; }
+@media (max-width: 900px) { .home-cards { grid-template-columns: 1fr; } }

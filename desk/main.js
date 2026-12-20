@@ -219,6 +219,18 @@ ipcMain.handle('codes:start', async () => {
 });
 ipcMain.handle('codes:stop', () => { clearInterval(codes.timer); codes.timer = null; return { ok: true }; });
 
+// ---------- Deliveries (from emails in Apple Mail) ----------
+const { listDeliveries } = require('./deliveries');
+ipcMain.handle('desk:deliveries', async (_e, { keepMailOpen = true } = {}) => {
+  if (process.platform !== 'darwin' && !process.env.DESK_MAIL_ROOT) return { ok: false, error: 'macOS only' };
+  const r = await listDeliveries();
+  // Mail only fetches new emails while it's open, so keep it running, hidden.
+  if (r.ok && keepMailOpen && process.platform === 'darwin') {
+    execFile('pgrep', ['-x', 'Mail'], (err) => { if (err) execFile('open', ['-g', '-j', '-a', 'Mail'], () => {}); });
+  }
+  return r;
+});
+
 // ---------- Docking Mac apps beside Desk ----------
 // macOS won't let one app hold another app's window, so Desk does the next
 // best thing: it takes one part of the screen and snaps the Mac app's front
