@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desk', {
   platform: process.platform,
+  installed: process.argv.includes('--desk-installed'),   // running as the Desk app, not npm start
+  loginItem: (on) => ipcRenderer.invoke('desk:login-item', on),
   launch: (appName) => ipcRenderer.invoke('desk:launch', appName),
   appIcon: (appName) => ipcRenderer.invoke('desk:app-icon', appName),
   codes: {

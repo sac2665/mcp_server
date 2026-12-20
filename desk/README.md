@@ -18,7 +18,22 @@ npm start
 
 The first time, sign in to each app inside Desk. After that it remembers you.
 
-To make a proper `Desk.app` you can keep in the Dock: `npm run build`, then open the `.dmg` in `dist/`.
+## Open Desk without Terminal
+
+Run this once, in the desk folder:
+
+```bash
+npm run install-app
+```
+
+It puts Desk in your Applications folder with its own icon. From then on:
+
+- Open it with Spotlight (⌘Space, type Desk) or Launchpad, or keep it in the Dock (right-click its Dock icon, Options, Keep in Dock).
+- It opens when you log in. Switch that off in the Desk menu (top left), Open at Login.
+- The red close button hides Desk rather than quitting, so your pages stay loaded. Click its Dock icon or press Option+Space to bring it back. ⌘Q quits.
+- Updates: `git pull`, then quit Desk and open it again. No need to rerun the install.
+
+macOS asks for permissions again for the new app (moving windows for docking, Full Disk Access for login codes), because it sees Desk.app as a different app from Terminal. Switch on Desk in each list when asked.
 
 ## Shortcuts
 

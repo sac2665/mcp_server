@@ -463,6 +463,9 @@ async function nudgeDock(delta) {
   if (!DEMO) await window.desk.setDockRatio(S.dockRatio);
 }
 
+function whoAmI() {
+  return window.desk?.installed ? '' : 'You started Desk from Terminal, so macOS lists it as <b>Terminal</b> (or <b>Electron</b>).';
+}
 function permissionHelp(which, item) {
   let ov = document.getElementById('perm');
   if (!ov) {
@@ -473,17 +476,17 @@ function permissionHelp(which, item) {
   const body = which === 'fulldisk'
     ? `<p>Desk can copy login codes from your texts straight to the clipboard. To read new texts, macOS needs to give Desk Full Disk Access. Desk only looks for codes, reads nothing else, and nothing leaves your Mac.</p>
        <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Full Disk Access).</li>
-       <li>Switch on Desk. While you run it with npm start, macOS lists it as <b>Terminal</b> (or the terminal app you use). If it isn't listed, click <b>+</b> and add it.</li>
+       <li>Switch on Desk. ${whoAmI()} If it isn't listed, click <b>+</b> and add it.</li>
        <li>Quit Desk with ⌘Q and start it again.</li>
        <li>On your iPhone: Settings, Apps, Messages, Text Message Forwarding, and switch on this Mac. That brings ordinary SMS codes across too, not just iMessages.</li></ol>`
     : which === 'automation'
     ? `<p>macOS needs to let Desk move windows for you. This is a one-off.</p>
        <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Automation).</li>
-       <li>Find Desk (it may show as <b>Electron</b> or <b>Terminal</b> while you run it with npm start) and switch on <b>System Events</b>.</li>
+       <li>Find Desk and switch on <b>System Events</b>. ${whoAmI()}</li>
        <li>Click ${esc(item.name)} in Desk again.</li></ol>`
     : `<p>To snap ${esc(item.name)} beside Desk, macOS needs you to allow Desk to move windows. This is a one-off. ${esc(item.name)} has opened anyway.</p>
        <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Accessibility).</li>
-       <li>Switch on Desk. While you run it with npm start, macOS may list it as <b>Electron</b> or <b>Terminal</b>. If it isn't listed, click <b>+</b> and add it.</li>
+       <li>Switch on Desk. ${whoAmI()} If it isn't listed, click <b>+</b> and add it.</li>
        <li>Quit Desk with ⌘Q, start it again, and click ${esc(item.name)}.</li></ol>`;
   const title = which === 'fulldisk' ? 'Login codes from Messages' : 'One permission needed';
   ov.innerHTML = `<div class="modal perm"><h2>${title}</h2>${body}
@@ -698,6 +701,10 @@ function renderPalette() {
       { name: 'Move Desk to the other screen', key: '⌘⇧M', run: swapDisplay },
       { name: S.codes ? 'Stop copying login codes from Messages' : 'Copy login codes from Messages', run: toggleCodes },
       { name: 'Set up login codes from Messages…', run: () => permissionHelp('fulldisk', find('messages') || { name: 'Messages' }) },
+      ...(window.desk?.installed ? [{ name: 'Open Desk at login: on/off', run: async () => {
+        const cur = await window.desk.loginItem(); const r = await window.desk.loginItem(!cur.on);
+        toast(r.on ? 'Desk will open when you log in' : "Desk won't open at login");
+      } }] : []),
       { name: 'Add an app…', run: () => openModal() },
       { name: 'Go home', key: '⌘0', run: goHome },
       { name: S.compact ? 'Expand sidebar' : 'Collapse sidebar', key: '⌘⇧S', run: toggleCompact },

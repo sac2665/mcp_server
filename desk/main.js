@@ -81,6 +81,7 @@ function createWindow() {
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: INSTALLED ? ['--desk-installed'] : [],
       webviewTag: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -89,6 +90,9 @@ function createWindow() {
   nativeTheme.themeSource = 'dark';
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
+  // On a Mac, the red button hides Desk rather than closing it, so your pages
+  // stay loaded and it comes back instantly from the Dock or Option+Space.
+  win.on('close', (e) => { if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
   followDeskResize();
 }
 
@@ -425,24 +429,57 @@ ipcMain.on('pty:write', (_e, id, data) => terms.get(id)?.write(data));
 ipcMain.on('pty:resize', (_e, id, cols, rows) => { try { terms.get(id)?.resize(cols, rows); } catch {} });
 ipcMain.on('pty:kill', (_e, id) => { terms.get(id)?.kill(); terms.delete(id); });
 
+// ---------- Open at login ----------
+// Only for the installed Desk app (npm run install-app), not npm start,
+// which would register Electron itself.
+const PREFS = path.join(app.getPath('userData'), 'desk-main.json');
+function readPrefs() { try { return JSON.parse(fs.readFileSync(PREFS, 'utf8')); } catch { return {}; } }
+function writePrefs(p) { try { fs.writeFileSync(PREFS, JSON.stringify({ ...readPrefs(), ...p })); } catch {} }
+// Desk.app made by scripts/install-mac.js sets DESK_APP, as its file name still says Electron.
+const INSTALLED = app.isPackaged || process.env.DESK_APP === '1';
+const canLogin = () => process.platform === 'darwin' && INSTALLED;
+function loginItem() { return canLogin() && app.getLoginItemSettings().openAtLogin; }
+function setLoginItem(on) {
+  if (!canLogin()) return false;
+  try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch {}
+  writePrefs({ loginSet: true });
+  buildMenu();
+  return loginItem();
+}
+ipcMain.handle('desk:login-item', (_e, on) => (on === undefined ? { can: canLogin(), on: loginItem() } : { can: canLogin(), on: setLoginItem(on) }));
+
 function buildMenu() {
   // Keep Edit (copy/paste needs it on macOS) but drop the default
   // Cmd+R / Cmd+W, which would reload or close the whole Desk window.
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { role: 'appMenu' },
+    process.platform === 'darwin' ? { label: app.name, submenu: [
+      { role: 'about' }, { type: 'separator' },
+      { label: 'Open at Login', type: 'checkbox', checked: loginItem(), enabled: canLogin(), click: (m) => setLoginItem(m.checked) },
+      { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+      { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
+    ] } : { role: 'appMenu' },
     { role: 'editMenu' },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }] },
   ]));
 }
 
+// One Desk at a time: opening it again (Dock, Spotlight, npm start) brings the running one forward.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
+let quitting = false;
+app.on('before-quit', () => { quitting = true; });
+
 app.whenReady().then(() => {
+  // First run of the installed app: start Desk at login (switch off in the Desk menu).
+  if (canLogin() && !readPrefs().loginSet) setLoginItem(true);
+  if (!INSTALLED && app.dock) { try { app.dock.setIcon(path.join(__dirname, 'build', 'icon.png')); } catch {} }
   buildMenu();
   createWindow();
   forwardShortcuts(win.webContents);
   // Option+Space brings Desk forward from anywhere, or hides it again.
   globalShortcut.register('Alt+Space', toggleWindow);
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (!win || win.isDestroyed()) createWindow();
     else win.show();
   });
 });
