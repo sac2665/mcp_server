@@ -11,7 +11,8 @@ const uid = (p) => p + Math.random().toString(36).slice(2, 8);
 const DEFAULT_APPS = [
   { id: 'claude', name: 'Claude', kind: 'web', url: 'https://claude.ai/new', space: 'AI', color: '#d97757' },
   { id: 'chatgpt', name: 'ChatGPT', kind: 'web', url: 'https://chatgpt.com/', space: 'AI', color: '#10a37f' },
-  { id: 'grok', name: 'Grok', kind: 'web', url: 'https://grok.com/', space: 'AI', color: '#6b6b76' },
+  // Grok Bot is a Mac app, so Desk launches it rather than showing it in a pane.
+  { id: 'grok', name: 'Grok Bot', kind: 'native', native: 'Grok Bot', space: 'AI', color: '#f08a1c' },
   // Three Outlook accounts. Each has its own "profile", so each keeps its own login.
   // Right-click > Edit to rename them (e.g. "Work", "Consulting", "Personal").
   { id: 'mail1', name: 'Mail 1', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail1', space: 'Mail', color: '#4f8cf0' },
@@ -30,7 +31,6 @@ const DEFAULT_APPS = [
 const ASK = {
   claude: (q) => `https://claude.ai/new?q=${encodeURIComponent(q)}`,
   chatgpt: (q) => `https://chatgpt.com/?q=${encodeURIComponent(q)}`,
-  grok: (q) => `https://grok.com/?q=${encodeURIComponent(q)}`,
 };
 
 // ---------- State ----------
@@ -40,6 +40,9 @@ const saved = JSON.parse(localStorage.getItem(STORE) || 'null') || {};
 // unless they removed them on purpose.
 const removedDefaults = new Set(saved.removedDefaults || []);
 if (saved.apps) {
+  // Earlier versions had Grok's website here; swap it for the Grok Bot app unless it was customised.
+  const oldGrok = saved.apps.find((a) => a.id === 'grok' && a.kind === 'web' && /^https:\/\/grok\.com\/?$/.test(a.url || ''));
+  if (oldGrok) Object.assign(oldGrok, DEFAULT_APPS.find((d) => d.id === 'grok'), { url: undefined });
   for (const d of DEFAULT_APPS) {
     if (!saved.apps.some((a) => a.id === d.id) && !removedDefaults.has(d.id)) saved.apps.push({ ...d });
   }
@@ -413,10 +416,24 @@ async function swapDisplay() {
 
 function goHome() { S.panes = []; S.focus = 0; persist(); renderNav(); layout(); }
 
+// Mac apps can't take a question through a link, so the question goes on the
+// clipboard and the app opens, ready for ⌘V.
+const ASK_APPS = ['grok'];
+async function askNative(id, q) {
+  const item = find(id);
+  if (item?.kind !== 'native') return false;
+  try { await navigator.clipboard.writeText(q); } catch { /* clipboard unavailable */ }
+  await launchNative(item);
+  toast(`Question copied. Press ⌘V in ${item.name}`);
+  return true;
+}
+function askTargets() { return [...Object.keys(ASK), ...ASK_APPS].filter(find); }
+
 function askAll(q) {
   q = q.trim();
   if (!q) return;
-  const ids = Object.keys(ASK).filter(find);
+  askTargets().forEach((id) => askNative(id, q));
+  const ids = Object.keys(ASK).filter((id) => find(id)?.kind === 'web');
   ids.forEach((id) => {
     const url = ASK[id](q), v = views.get(id);
     if (!v) { ensureView({ ...find(id), url }); return; }
@@ -426,6 +443,7 @@ function askAll(q) {
   ids.forEach(touch); persist(); renderNav(); layout();
 }
 function askOne(id, q) {
+  if (find(id)?.kind === 'native') return askNative(id, q);
   const url = ASK[id](q), v = views.get(id);
   if (!v) ensureView({ ...find(id), url });
   else if (v.el.tagName === 'WEBVIEW') v.el.loadURL(url);
@@ -495,8 +513,8 @@ function renderPalette() {
     const looksUrl = /^https?:\/\//i.test(q) || (/^[^\s]+\.[a-z]{2,}(\/\S*)?$/i.test(q));
     if (looksUrl) rows.unshift({ sec: 'Open', html: `<span class="glyph">↗</span><span class="p-label">Open <b>${esc(q)}</b></span><span class="p-sub">new tab</span>`, run: (sh) => openUrl(q, { split: sh }) });
     const ask = q.replace(/^ask\s+/i, '');
-    rows.push({ sec: 'Ask', html: `<span class="glyph">✦</span><span class="p-label">Ask all three: “${esc(ask)}”</span><span class="p-sub">side by side</span>`, run: () => askAll(ask) });
-    Object.keys(ASK).filter(find).forEach((id) => rows.push({
+    rows.push({ sec: 'Ask', html: `<span class="glyph">✦</span><span class="p-label">Ask all: “${esc(ask)}”</span><span class="p-sub">${esc(askTargets().map((id) => find(id).name).join(', '))}</span>`, run: () => askAll(ask) });
+    askTargets().forEach((id) => rows.push({
       sec: 'Ask', html: `${iconHTML(find(id))}<span class="p-label">Ask ${esc(find(id).name)}: “${esc(ask)}”</span>`, run: () => askOne(id, ask),
     }));
     rows.push({ sec: 'Ask', html: `<span class="glyph">⌕</span><span class="p-label">Search Google for “${esc(q)}”</span>`, run: (sh) => openUrl(`https://www.google.com/search?q=${encodeURIComponent(q)}`, { split: sh }) });
