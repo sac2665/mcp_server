@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "install-app": "node scripts/install-mac.js",
+    "install-app": "npm install --no-audit --no-fund && node scripts/install-mac.js",
     "build": "electron-builder --mac"
   },
   "devDependencies": {
