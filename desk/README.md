@@ -1,15 +1,17 @@
 # Desk
 
-One window for the things you flick between all day: Claude, ChatGPT, Grok, three Outlook mailboxes, one calendar covering all of them, a to-do list, your terminals, and launch buttons for PowerPoint, Excel and Chrome.
+One window for the things you flick between all day: Claude, ChatGPT, Grok, WhatsApp, three Outlook mailboxes, one calendar covering all of them, a to-do list, your terminals, and launch buttons for PowerPoint, Excel and Chrome.
 
 Every web app stays loaded in the background, so switching is instant and you never lose your place. Logins are saved between restarts.
 
 ## Run it (MacBook)
 
-You need Node.js 20 or later (`brew install node`).
+1. Install Node.js: download the LTS installer from nodejs.org and run it.
+2. Download Desk: on github.com, open this repository, switch to the branch `claude/keen-mccarthy-wq7l66`, click the green **Code** button, then **Download ZIP**. Double-click the ZIP in Downloads to unzip it.
+3. Open the Terminal app and run:
 
 ```bash
-cd desk
+cd ~/Downloads/mcp_server-claude-keen-mccarthy-wq7l66/desk
 npm install
 npm start
 ```
@@ -61,6 +63,10 @@ Things to know:
 ## To-do list
 
 Press ⌘J from anywhere, including inside Outlook or a terminal, and the list slides in from the right. Type and press Enter to add. Click a line to edit it, drag to reorder, and tick to complete. Your top five also sit on the Home screen with an add box, and from ⌘K you can type `todo call the bank` to add one without opening anything. The list is saved on your Mac.
+
+## WhatsApp
+
+WhatsApp sits in the sidebar under Chat. The first time you open it, scan the QR code with your phone (WhatsApp > Settings > Linked devices > Link a device). It stays linked after that, and unread chats show as a badge.
 
 ## Things worth knowing
 

@@ -18,6 +18,7 @@ const DEFAULT_APPS = [
   { id: 'mail2', name: 'Mail 2', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail2', space: 'Mail', color: '#e0567a' },
   { id: 'mail3', name: 'Mail 3', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail3', space: 'Mail', color: '#3fae6a' },
   { id: 'calendar', name: 'Calendar', kind: 'calendar', space: 'Mail', color: '#0f6cbd' },
+  { id: 'whatsapp', name: 'WhatsApp', kind: 'web', url: 'https://web.whatsapp.com/', space: 'Chat', color: '#25d366' },
   { id: 'drive', name: 'Drive', kind: 'web', url: 'https://drive.google.com/', space: 'Work', color: '#e2a300' },
   { id: 'powerpoint', name: 'PowerPoint', kind: 'native', native: 'Microsoft PowerPoint', url: 'https://www.office.com/launch/powerpoint', space: 'Work', color: '#c43e1c' },
   { id: 'excel', name: 'Excel', kind: 'native', native: 'Microsoft Excel', url: 'https://www.office.com/launch/excel', space: 'Work', color: '#107c41' },
@@ -35,6 +36,14 @@ const ASK = {
 // ---------- State ----------
 const STORE = 'desk.v1';
 const saved = JSON.parse(localStorage.getItem(STORE) || 'null') || {};
+// Default apps added in later versions appear for people with saved settings too,
+// unless they removed them on purpose.
+const removedDefaults = new Set(saved.removedDefaults || []);
+if (saved.apps) {
+  for (const d of DEFAULT_APPS) {
+    if (!saved.apps.some((a) => a.id === d.id) && !removedDefaults.has(d.id)) saved.apps.push({ ...d });
+  }
+}
 const S = {
   apps: saved.apps || DEFAULT_APPS,
   tabs: (saved.tabs || []).filter((t) => t.kind === 'web'),   // shells don't survive a restart
@@ -48,7 +57,7 @@ const views = new Map();   // id -> { el, title, badge, favicon, url, loading, t
 
 function persist() {
   localStorage.setItem(STORE, JSON.stringify({
-    apps: S.apps, tabs: S.tabs.filter((t) => t.kind === 'web'), compact: S.compact,
+    apps: S.apps, tabs: S.tabs.filter((t) => t.kind === 'web'), compact: S.compact, removedDefaults: [...removedDefaults],
     panes: S.panes.filter((id) => find(id)?.kind === 'web' || id === 'terminal' || id === 'calendar'),
   }));
 }
@@ -581,6 +590,7 @@ function removeApp(item) {
   const i = S.panes.indexOf(item.id);
   if (i !== -1) closePane(i);
   destroyView(item.id);
+  if (DEFAULT_APPS.some((d) => d.id === item.id)) removedDefaults.add(item.id);
   S.apps = S.apps.filter((a) => a !== item);
   persist(); renderNav(); renderHome(); layout();
 }
