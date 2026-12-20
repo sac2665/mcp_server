@@ -69,6 +69,21 @@ Press ⌘J from anywhere, including inside Outlook or a terminal, and the list s
 
 WhatsApp sits in the sidebar under Chat. The first time you open it, scan the QR code with your phone (WhatsApp > Settings > Linked devices > Link a device). It stays linked after that, and unread chats show as a badge.
 
+## Login codes from Messages
+
+When a login code arrives by text, Desk copies it to the clipboard and shows a notification, so you can press ⌘V on the sign-in page. The Messages row in the sidebar shows the last code for ten minutes.
+
+It needs two things, once:
+
+1. On your iPhone: Settings, Apps, Messages, Text Message Forwarding, and switch on your Mac. Without this only iMessage codes reach the Mac, not ordinary SMS.
+2. On the Mac: System Settings, Privacy & Security, Full Disk Access, and switch on Desk. While you run it with `npm start` it shows as Terminal (or whichever terminal app you use). Quit Desk with ⌘Q and start it again.
+
+Desk reads new texts from the Messages database on your Mac, read-only, looks for a code and ignores everything else. Nothing is sent anywhere. To turn it off, right-click Messages in the sidebar, or search "login codes" with ⌘K.
+
+## Mac apps
+
+Grok Bot, PowerPoint, Excel, Chrome, Messages, Music and Podcasts show their real icons, read from the apps installed on your Mac. Music and Podcasts open normally; the others snap beside Desk.
+
 ## Things worth knowing
 
 - **Ask all.** Type a question on the Home screen (or ⌘K, then pick "Ask all") and Desk opens Claude and ChatGPT side by side with the question filled in. Grok Bot is a Mac app, so Desk copies the question and opens Grok Bot: press ⌘V to paste it. The Claude and ChatGPT part works through each site's `?q=` link, so if one of them changes that, the app still opens but you'll paste the question yourself.

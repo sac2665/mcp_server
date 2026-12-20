@@ -20,6 +20,7 @@ const DEFAULT_APPS = [
   { id: 'mail3', name: 'Mail 3', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail3', zoom: 0.85, space: 'Mail', color: '#3fae6a' },
   { id: 'calendar', name: 'Calendar', kind: 'calendar', space: 'Mail', color: '#0f6cbd' },
   { id: 'whatsapp', name: 'WhatsApp', kind: 'web', url: 'https://web.whatsapp.com/', space: 'Chat', color: '#25d366' },
+  { id: 'messages', name: 'Messages', kind: 'native', native: 'Messages', space: 'Chat', color: '#34c759' },
   { id: 'linkedin', name: 'LinkedIn', kind: 'web', url: 'https://www.linkedin.com/feed/', space: 'Chat', color: '#0a66c2' },
   { id: 'searchconsole', name: 'Search Console', kind: 'web', url: 'https://search.google.com/search-console', space: 'Work', color: '#4285f4' },
   { id: 'cloudflare', name: 'Cloudflare', kind: 'web', url: 'https://dash.cloudflare.com/', space: 'Work', color: '#f38020' },
@@ -27,6 +28,9 @@ const DEFAULT_APPS = [
   { id: 'powerpoint', name: 'PowerPoint', kind: 'native', native: 'Microsoft PowerPoint', url: 'https://www.office.com/launch/powerpoint', space: 'Work', color: '#c43e1c' },
   { id: 'excel', name: 'Excel', kind: 'native', native: 'Microsoft Excel', url: 'https://www.office.com/launch/excel', space: 'Work', color: '#107c41' },
   { id: 'chrome', name: 'Chrome', kind: 'native', native: 'Google Chrome', space: 'Work', color: '#3b82f6' },
+  // dock: false = opens normally rather than snapping beside Desk.
+  { id: 'music', name: 'Music', kind: 'native', native: 'Music', space: 'Media', color: '#fa2d48', dock: false },
+  { id: 'podcasts', name: 'Podcasts', kind: 'native', native: 'Podcasts', space: 'Media', color: '#9b59f6', dock: false },
   { id: 'terminal', name: 'Terminal', kind: 'terminal', space: 'Dev', color: '#2b2b33' },
 ];
 
@@ -64,13 +68,16 @@ const S = {
   compact: !!saved.compact,
   docked: null,                       // Mac app currently snapped beside Desk
   dockRatio: saved.dockRatio || 0.5,  // share of the screen Desk keeps while docked
+  codes: saved.codes !== false,       // copy login codes from Messages
+  codesAsked: !!saved.codesAsked,
+  lastCode: null,
 };
 S.panes = (saved.panes || []).filter((id) => find(id) && find(id).kind !== 'native');
 const views = new Map();   // id -> { el, title, badge, favicon, url, loading, term, fit, exited }
 
 function persist() {
   localStorage.setItem(STORE, JSON.stringify({
-    apps: S.apps, tabs: S.tabs.filter((t) => t.kind === 'web'), compact: S.compact, removedDefaults: [...removedDefaults], dockRatio: S.dockRatio, mailZoomSet: true,
+    apps: S.apps, tabs: S.tabs.filter((t) => t.kind === 'web'), compact: S.compact, removedDefaults: [...removedDefaults], dockRatio: S.dockRatio, mailZoomSet: true, codes: S.codes, codesAsked: S.codesAsked,
     panes: S.panes.filter((id) => find(id)?.kind === 'web' || id === 'terminal' || id === 'calendar'),
   }));
 }
@@ -87,9 +94,26 @@ function iconHTML(item, size = '') {
   if (item.kind === 'terminal') {
     return `<span class="icon ${size}" style="background:${bg}"><svg viewBox="0 0 20 20" width="60%" height="60%"><path d="M5 6l4 4-4 4M10.5 14H15" fill="none" stroke="#9cf0b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
   }
+  if (item.kind === 'native') {
+    const ic = appIcon(item);
+    if (ic) return `<span class="icon ${size} app-ic" style="background:transparent"><img src="${ic}"></span>`;
+  }
   const src = v?.favicon || (item.url && !DEMO ? `https://www.google.com/s2/favicons?domain=${host(item.url)}&sz=64` : '');
   const img = src && item.kind === 'web' ? `<img src="${esc(src)}" onerror="this.remove()">` : '';
   return `<span class="icon ${size}" style="background:${img ? 'transparent' : bg}">${img || letter}</span>`;
+}
+// Mac apps use their real icon, read from the installed app.
+const appIcons = new Map();   // native app name -> data URL, null (none), or a pending Promise
+function appIcon(item) {
+  if (DEMO || !item.native || !window.desk.appIcon) return null;
+  const got = appIcons.get(item.native);
+  if (typeof got === 'string' || got === null) return got;
+  if (!got) {
+    appIcons.set(item.native, window.desk.appIcon(item.native)
+      .then((url) => { appIcons.set(item.native, url || null); if (url) { renderNav(); renderHome(); } })
+      .catch(() => appIcons.set(item.native, null)));
+  }
+  return null;
 }
 document.addEventListener('error', (e) => {           // favicon failed: fall back to the letter tile
   const img = e.target;
@@ -102,6 +126,10 @@ document.addEventListener('error', (e) => {           // favicon failed: fall ba
 // Second line under each sidebar app: what it's showing right now.
 function subtitle(item, v) {
   if (S.docked === item.id) return 'Docked beside Desk';
+  if (item.id === 'messages' && item.kind === 'native') {
+    if (S.lastCode && Date.now() - S.lastCode.at < 10 * 60e3) return `Code ${S.lastCode.code} copied ${S.lastCode.time}`;
+    return S.codes && !DEMO ? 'Codes copy automatically' : 'Mac app';
+  }
   if (item.kind === 'native') return 'Mac app';
   if (item.kind === 'terminal') return v?.exited ? 'Exited' : v?.title || (v ? 'Shell' : 'Built-in shell');
   if (item.kind === 'calendar') {
@@ -402,7 +430,7 @@ function openUrl(url, opts, profile) {
 }
 
 // Mac apps open docked: Desk takes the left of the screen, the app snaps into the right.
-async function launchNative(item, { dock = true } = {}) {
+async function launchNative(item, { dock = item.dock !== false } = {}) {
   const canDock = DEMO || window.desk.platform === 'darwin';
   if (!dock || !canDock) {
     toast(`Opening ${item.name}…`);
@@ -442,7 +470,13 @@ function permissionHelp(which, item) {
     document.body.appendChild(ov);
     ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.hidden = true; });
   }
-  const body = which === 'automation'
+  const body = which === 'fulldisk'
+    ? `<p>Desk can copy login codes from your texts straight to the clipboard. To read new texts, macOS needs to give Desk Full Disk Access. Desk only looks for codes, reads nothing else, and nothing leaves your Mac.</p>
+       <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Full Disk Access).</li>
+       <li>Switch on Desk. While you run it with npm start, macOS lists it as <b>Terminal</b> (or the terminal app you use). If it isn't listed, click <b>+</b> and add it.</li>
+       <li>Quit Desk with ⌘Q and start it again.</li>
+       <li>On your iPhone: Settings, Apps, Messages, Text Message Forwarding, and switch on this Mac. That brings ordinary SMS codes across too, not just iMessages.</li></ol>`
+    : which === 'automation'
     ? `<p>macOS needs to let Desk move windows for you. This is a one-off.</p>
        <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Automation).</li>
        <li>Find Desk (it may show as <b>Electron</b> or <b>Terminal</b> while you run it with npm start) and switch on <b>System Events</b>.</li>
@@ -451,7 +485,8 @@ function permissionHelp(which, item) {
        <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Accessibility).</li>
        <li>Switch on Desk. While you run it with npm start, macOS may list it as <b>Electron</b> or <b>Terminal</b>. If it isn't listed, click <b>+</b> and add it.</li>
        <li>Quit Desk with ⌘Q, start it again, and click ${esc(item.name)}.</li></ol>`;
-  ov.innerHTML = `<div class="modal perm"><h2>One permission needed</h2>${body}
+  const title = which === 'fulldisk' ? 'Login codes from Messages' : 'One permission needed';
+  ov.innerHTML = `<div class="modal perm"><h2>${title}</h2>${body}
     <div class="modal-actions"><button class="ghost" data-p="close">Not now</button><button class="primary" data-p="open">Open Settings</button></div></div>`;
   ov.hidden = false;
   ov.onclick = (e) => {
@@ -459,6 +494,27 @@ function permissionHelp(which, item) {
     if (a === 'open') window.desk?.openPermissionSettings(which);
     if (a) ov.hidden = true;
   };
+}
+// ---------- Login codes ----------
+async function startCodes({ explain = false } = {}) {
+  if (DEMO || !window.desk.codes) return;
+  const r = await window.desk.codes.start();
+  if (r.ok) { if (explain) toast('Login codes from Messages will copy automatically'); renderNav(); return; }
+  if (r.needsPermission && (explain || !S.codesAsked)) {
+    S.codesAsked = true; persist();
+    permissionHelp(r.needsPermission, find('messages') || { name: 'Messages' });
+  } else if (explain) toast(r.error || "Couldn't read Messages");
+}
+function toggleCodes() {
+  S.codes = !S.codes; persist();
+  if (S.codes) startCodes({ explain: true });
+  else { window.desk?.codes?.stop(); toast('Stopped copying login codes'); }
+  renderNav();
+}
+function gotCode({ code }) {
+  S.lastCode = { code, at: Date.now(), time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) };
+  toast(`Code ${code} copied. Press ⌘V to paste`);
+  renderNav();
 }
 function openExternal(url) { if (DEMO) window.open(url, '_blank'); else window.desk.openExternal(url); }
 
@@ -640,6 +696,8 @@ function renderPalette() {
       { name: 'Reset text size in this app', run: () => { const it = find(S.panes[S.focus]); if (it?.kind === 'web') setZoom(it, 1); } },
       { name: 'Send this pane to the other screen', key: '⌘⇧O', run: () => popout() },
       { name: 'Move Desk to the other screen', key: '⌘⇧M', run: swapDisplay },
+      { name: S.codes ? 'Stop copying login codes from Messages' : 'Copy login codes from Messages', run: toggleCodes },
+      { name: 'Set up login codes from Messages…', run: () => permissionHelp('fulldisk', find('messages') || { name: 'Messages' }) },
       { name: 'Add an app…', run: () => openModal() },
       { name: 'Go home', key: '⌘0', run: goHome },
       { name: S.compact ? 'Expand sidebar' : 'Collapse sidebar', key: '⌘⇧S', run: toggleCompact },
@@ -685,8 +743,9 @@ function itemMenu(item, x, y) {
   const isTab = S.tabs.includes(item), loaded = views.has(item.id);
   const entries = [];
   if (item.kind === 'native') {
-    entries.push([S.docked === item.id ? 'Re-snap beside Desk' : 'Open beside Desk', () => launchNative(item)]);
+    entries.push([S.docked === item.id ? 'Re-snap beside Desk' : 'Open beside Desk', () => launchNative(item, { dock: true })]);
     entries.push(['Open without docking', () => launchNative(item, { dock: false })]);
+    if (item.id === 'messages') entries.push([S.codes ? 'Stop copying login codes' : 'Copy login codes automatically', toggleCodes]);
     if (S.docked === item.id) entries.push(['Undock', undockApp]);
     if (item.url) entries.push(['Open web version here', () => openUrl(item.url)]);
   } else {
@@ -862,6 +921,8 @@ if (window.desk) {
     openUrl(url, { split: false }, profile);
   });
   window.desk.onDockRatio?.((r) => { S.dockRatio = r; persist(); });
+  window.desk.codes?.onCode(gotCode);
+  if (S.codes && window.desk.platform === 'darwin') setTimeout(() => startCodes(), 1500);
   window.desk.onShortcut((k) => { if (!$('#palette').hidden && k.key === 'k') closePalette(); else shortcut(k); });
   window.desk.onSummoned(() => focusView());
 }

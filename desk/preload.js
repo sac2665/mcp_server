@@ -3,6 +3,12 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desk', {
   platform: process.platform,
   launch: (appName) => ipcRenderer.invoke('desk:launch', appName),
+  appIcon: (appName) => ipcRenderer.invoke('desk:app-icon', appName),
+  codes: {
+    start: () => ipcRenderer.invoke('codes:start'),
+    stop: () => ipcRenderer.invoke('codes:stop'),
+    onCode: (fn) => ipcRenderer.on('desk:code', (_e, c) => fn(c)),
+  },
   dock: (appName, ratio) => ipcRenderer.invoke('desk:dock', appName, ratio),
   undock: () => ipcRenderer.invoke('desk:undock'),
   setDockRatio: (ratio) => ipcRenderer.invoke('desk:dock-ratio', ratio),

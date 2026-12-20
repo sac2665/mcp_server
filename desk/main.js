@@ -1,6 +1,8 @@
 // Desk: main process.
 // Owns the window, the global hotkey, native-app launching and popup routing.
-const { app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net, systemPreferences } = require('electron');
+const { app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net, systemPreferences, nativeImage, clipboard, Notification } = require('electron');
+const os = require('os');
+const fs = require('fs');
 const { execFile } = require('child_process');
 const path = require('path');
 
@@ -110,6 +112,109 @@ ipcMain.handle('desk:launch', (_e, appName) => {
   });
 });
 
+// ---------- Real app icons ----------
+// Mac apps show their own icon, read from the installed app, so it always
+// matches the one in the Dock (Grok Bot, PowerPoint, Excel, Chrome...).
+const iconCache = new Map();
+function findAppPath(name) {
+  const dirs = ['/Applications', '/System/Applications', '/System/Applications/Utilities',
+    '/Applications/Utilities', path.join(os.homedir(), 'Applications')];
+  for (const d of dirs) {
+    const p = path.join(d, `${name}.app`);
+    if (fs.existsSync(p)) return Promise.resolve(p);
+  }
+  return new Promise((resolve) => {                // anywhere else Spotlight knows about
+    execFile('mdfind', [`kMDItemContentType == "com.apple.application-bundle" && kMDItemFSName == "${name.replace(/"/g, '')}.app"`],
+      (err, out) => resolve(err ? null : String(out).split('\n').find(Boolean) || null));
+  });
+}
+ipcMain.handle('desk:app-icon', async (_e, appName) => {
+  if (process.platform !== 'darwin' || !appName) return null;
+  if (iconCache.has(appName)) return iconCache.get(appName);
+  let url = null;
+  try {
+    const p = await findAppPath(appName);
+    if (p) {
+      let img = await nativeImage.createThumbnailFromPath(p, { width: 128, height: 128 }).catch(() => null);
+      if (!img || img.isEmpty()) img = await app.getFileIcon(p, { size: 'normal' });
+      if (img && !img.isEmpty()) url = img.toDataURL();
+    }
+  } catch { /* fall back to the letter tile */ }
+  iconCache.set(appName, url);
+  return url;
+});
+
+// ---------- Login codes from Messages ----------
+// With Text Message Forwarding on, the iPhone's texts land in Messages on the Mac.
+// Desk reads new ones from the local Messages database (read-only), and when one
+// carries a login code it copies the code to the clipboard. Nothing leaves the Mac.
+const codes = { db: path.join(os.homedir(), 'Library/Messages/chat.db'), lastId: 0, timer: null, busy: false };
+function sqlite(query) {
+  return new Promise((resolve, reject) => {
+    execFile('/usr/bin/sqlite3', ['-readonly', '-json', codes.db, query], { maxBuffer: 8 << 20 }, (err, out, errOut) => {
+      if (err) return reject(new Error(String(errOut || err.message)));
+      try { resolve(out.trim() ? JSON.parse(out) : []); } catch (e) { reject(e); }
+    });
+  });
+}
+// Newer macOS keeps the text only in attributedBody (a serialised NSAttributedString).
+function decodeAttributed(hex) {
+  if (!hex) return '';
+  const b = Buffer.from(hex, 'hex');
+  const at = b.indexOf('NSString');
+  if (at < 0) return '';
+  let i = at + 'NSString'.length + 5, len = b[i];
+  if (len === 0x81) { len = b.readUInt16LE(i + 1); i += 3; } else if (len === 0x82) { len = b.readUInt32LE(i + 1); i += 5; } else i += 1;
+  return b.slice(i, i + len).toString('utf8');
+}
+const CODE_HINT = /\b(code|verif\w*|passcode|otp|one[- ]time|log ?in|sign[- ]?in|pin|security|2fa|authenticat\w*|confirm\w*)\b|código|kód|code de/i;
+function findCode(text) {
+  if (!text || !CODE_HINT.test(text)) return null;
+  const t = text.replace(/https?:\/\/\S+/g, ' ');
+  const pref = t.match(/\b[A-Z]{1,3}-(\d{4,8})\b/);            // e.g. G-123456
+  if (pref) return pref[1];
+  const near = t.match(/(?:code|passcode|pin|otp)\D{0,20}?(\d{3}[ -]\d{3}|\d{4,8})(?!\d)/i);
+  if (near) return near[1].replace(/[ -]/g, '');
+  const m = t.match(/(?<![\d£$€.,:/])(\d{3}[ -]\d{3}|\d{4,8})(?![\d.,:/%]|\s?(?:am|pm)\b)/i);
+  return m ? m[1].replace(/[ -]/g, '') : null;
+}
+const APPLE_EPOCH = 978307200;
+function messageTime(d) { const n = Number(d) || 0; return (n > 1e12 ? n / 1e9 : n) + APPLE_EPOCH; }
+async function pollCodes() {
+  if (codes.busy) return;
+  codes.busy = true;
+  try {
+    const rows = await sqlite(`SELECT m.ROWID AS id, m.text AS text, hex(m.attributedBody) AS body, m.date AS date, h.id AS sender
+      FROM message m LEFT JOIN handle h ON h.ROWID = m.handle_id
+      WHERE m.ROWID > ${Number(codes.lastId) || 0} AND m.is_from_me = 0 ORDER BY m.ROWID LIMIT 50;`);
+    for (const r of rows) {
+      codes.lastId = Math.max(codes.lastId, r.id);
+      if (Date.now() / 1000 - messageTime(r.date) > 600) continue;   // ignore old texts that sync late
+      const text = r.text || decodeAttributed(r.body);
+      const code = findCode(text);
+      if (!code) continue;
+      clipboard.writeText(code);
+      if (Notification.isSupported()) new Notification({ title: `Code ${code} copied`, body: 'Paste it with ⌘V', silent: true }).show();
+      win?.webContents.send('desk:code', { code, text: text.slice(0, 200), sender: r.sender || '' });
+    }
+  } catch { /* Messages busy or locked: try again next tick */ }
+  codes.busy = false;
+}
+ipcMain.handle('codes:start', async () => {
+  if (process.platform !== 'darwin') return { ok: false, error: 'macOS only' };
+  if (codes.timer) return { ok: true };
+  try {
+    const [row] = await sqlite('SELECT MAX(ROWID) AS id FROM message;');
+    codes.lastId = row?.id || 0;
+  } catch (e) {
+    if (/authori|not permitted|unable to open|operation not permitted/i.test(e.message)) return { ok: false, needsPermission: 'fulldisk' };
+    return { ok: false, error: e.message };
+  }
+  codes.timer = setInterval(pollCodes, 2000);
+  return { ok: true };
+});
+ipcMain.handle('codes:stop', () => { clearInterval(codes.timer); codes.timer = null; return { ok: true }; });
+
 // ---------- Docking Mac apps beside Desk ----------
 // macOS won't let one app hold another app's window, so Desk does the next
 // best thing: it takes one part of the screen and snaps the Mac app's front
@@ -217,7 +322,7 @@ ipcMain.handle('desk:dock-ratio', async (_e, ratio) => {
   return dock.app ? placeDockedApp(dock.app) : { ok: true };
 });
 ipcMain.handle('desk:open-permission-settings', (_e, which) => {
-  const pane = which === 'automation' ? 'Privacy_Automation' : 'Privacy_Accessibility';
+  const pane = { automation: 'Privacy_Automation', fulldisk: 'Privacy_AllFiles' }[which] || 'Privacy_Accessibility';
   shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${pane}`);
 });
 
