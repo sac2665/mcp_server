@@ -1,0 +1,87 @@
+# Desk
+
+One window for the things you flick between all day: Claude, ChatGPT, Grok, three Outlook mailboxes, one calendar covering all of them, a to-do list, your terminals, and launch buttons for PowerPoint, Excel and Chrome.
+
+Every web app stays loaded in the background, so switching is instant and you never lose your place. Logins are saved between restarts.
+
+## Run it (MacBook)
+
+You need Node.js 20 or later (`brew install node`).
+
+```bash
+cd desk
+npm install
+npm start
+```
+
+The first time, sign in to each app inside Desk. After that it remembers you.
+
+To make a proper `Desk.app` you can keep in the Dock: `npm run build`, then open the `.dmg` in `dist/`.
+
+## Shortcuts
+
+| Keys | What it does |
+| --- | --- |
+| ⌥ Space | Bring Desk forward from anywhere, or hide it |
+| ⌘K | Jump to anything, open a URL, or ask an AI |
+| ⌘1 to ⌘9 | Switch to the app in that sidebar slot (hold ⌘ to see numbers) |
+| ⌃Tab | Flip back to the last app you used |
+| ⌘\ | Split view (up to 3 side by side). Shift-click any app to add it to the split |
+| ⌘J | To-do list, from anywhere |
+| ⌘E | New terminal (⌘⇧E opens it in a split) |
+| ⌘⇧O | Send the current page to your other screen |
+| ⌘⇧M | Move the whole Desk window to your other screen |
+| ⌘W | Close the pane or tab |
+| ⌘R, ⌘[, ⌘] | Reload, back, forward |
+| ⌘0 | Home |
+| ⌘⇧S | Collapse the sidebar to icons |
+
+## Mail: three Outlook accounts at once
+
+Mail 1, Mail 2 and Mail 3 each keep their own login, so all three stay signed in side by side. Sign in to a different account in each the first time. Right-click one and choose Edit to rename it (Work, Consulting, Personal or whatever fits). Links you open from Mail 2 open signed in as Mail 2.
+
+The "Separate login" box in Add app works the same way for any site, such as a second Google account.
+
+## One calendar for all three
+
+Desk reads each account's published calendar link and shows everything in one week view, colour-coded by account. If the same meeting is in two inboxes, it shows once with both colours. Teams and Zoom meetings get a Join button, and the next three things you have on show up on Home.
+
+Setup takes about a minute per account:
+
+1. Open the account in Desk, click the gear icon, then **Calendar**, then **Shared calendars**.
+2. Under **Publish a calendar**, choose **Calendar** and **Can view all details**, then **Publish**.
+3. Copy the **ICS** link and paste it into Calendar, then **Accounts** in Desk.
+
+Things to know:
+- It's read-only. To accept, move or create a meeting, use that account's Outlook. Click Mail 1, 2 or 3 and it's right there.
+- Outlook refreshes published calendars on its own schedule, so a meeting booked a minute ago can take a while to appear. Desk checks every 10 minutes.
+- Treat the ICS links like passwords: anyone with one can read that calendar. They're stored only on your Mac.
+- If **Publish** is greyed out, that organisation has switched it off. The fallback is to share that account's calendar with your main account (Outlook: Share > enter your main address > "Can view all details") and view it there.
+
+## To-do list
+
+Press ⌘J from anywhere, including inside Outlook or a terminal, and the list slides in from the right. Type and press Enter to add. Click a line to edit it, drag to reorder, and tick to complete. Your top five also sit on the Home screen with an add box, and from ⌘K you can type `todo call the bank` to add one without opening anything. The list is saved on your Mac.
+
+## Things worth knowing
+
+- **Ask all three.** Type a question on the Home screen (or ⌘K, then pick "Ask all three") and Desk opens Claude, ChatGPT and Grok side by side with the question filled in. It works through each site's `?q=` link, so if one of them changes that, the app still opens but you'll paste the question yourself.
+- **Terminals** are your normal login shell (zsh with your usual config), not a lookalike. Open as many as you want, put one next to Claude in a split, and Desk shows the running command as the tab name. Shells don't survive quitting Desk.
+- **Two screens.** With an iPad as a Sidecar display, ⌘⇧O pops the current page out full-size onto the other screen, still signed in. ⌘⇧M moves Desk itself across. ⌥ Space summons Desk on whichever screen it's on.
+- **PowerPoint and Excel** open as real Mac apps. Right-click them for "Open web version here" if you'd rather work in Office online inside Desk.
+- **Links that open new windows** become tabs under "Open" in the sidebar. Right-click one to pin it. Sign-in popups (Google, Microsoft) still open as popups.
+- **Unread counts** show as badges when a site puts the count in its page title. Outlook doesn't, so the mail items won't show badges yet.
+- **Memory.** Each loaded app is a Chrome tab's worth of memory. Right-click an app and choose "Unload" to free it.
+- **Your own apps.** Click "Add app" for any website (Notion, Slack, Outlook, Jira) or any Mac app by name (Microsoft Word, Finder). Right-click anything to edit or remove it.
+
+## Preview without installing
+
+Open `renderer/index.html` in a browser to click around the interface. Pages show as placeholders there, because sites like Gmail won't load inside a normal web page. The real thing needs `npm start`.
+
+## Files
+
+- `main.js`: window, global hotkey, terminals, launching Mac apps, second-screen handling, calendar downloads
+- `preload.js`: the narrow bridge between the window and the main process
+- `renderer/app.js`: sidebar, panes, split view, palette, shortcuts
+- `renderer/calendar.js`: merged calendar
+- `renderer/todo.js`: to-do list
+- `renderer/index.html`, `renderer/styles.css`: layout and look (plain HTML, CSS and JS, no build step)

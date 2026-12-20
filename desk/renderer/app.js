@@ -1,0 +1,734 @@
+// Desk: renderer. Everything you see lives here.
+'use strict';
+
+const DEMO = !window.desk;           // opened in a normal browser: show placeholders
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const uid = (p) => p + Math.random().toString(36).slice(2, 8);
+
+// ---------- Defaults: edit freely, or use "Add app" in the sidebar ----------
+const DEFAULT_APPS = [
+  { id: 'claude', name: 'Claude', kind: 'web', url: 'https://claude.ai/new', space: 'AI', color: '#d97757' },
+  { id: 'chatgpt', name: 'ChatGPT', kind: 'web', url: 'https://chatgpt.com/', space: 'AI', color: '#10a37f' },
+  { id: 'grok', name: 'Grok', kind: 'web', url: 'https://grok.com/', space: 'AI', color: '#6b6b76' },
+  // Three Outlook accounts. Each has its own "profile", so each keeps its own login.
+  // Right-click > Edit to rename them (e.g. "Work", "Consulting", "Personal").
+  { id: 'mail1', name: 'Mail 1', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail1', space: 'Mail', color: '#4f8cf0' },
+  { id: 'mail2', name: 'Mail 2', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail2', space: 'Mail', color: '#e0567a' },
+  { id: 'mail3', name: 'Mail 3', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail3', space: 'Mail', color: '#3fae6a' },
+  { id: 'calendar', name: 'Calendar', kind: 'calendar', space: 'Mail', color: '#0f6cbd' },
+  { id: 'drive', name: 'Drive', kind: 'web', url: 'https://drive.google.com/', space: 'Work', color: '#e2a300' },
+  { id: 'powerpoint', name: 'PowerPoint', kind: 'native', native: 'Microsoft PowerPoint', url: 'https://www.office.com/launch/powerpoint', space: 'Work', color: '#c43e1c' },
+  { id: 'excel', name: 'Excel', kind: 'native', native: 'Microsoft Excel', url: 'https://www.office.com/launch/excel', space: 'Work', color: '#107c41' },
+  { id: 'chrome', name: 'Chrome', kind: 'native', native: 'Google Chrome', space: 'Work', color: '#3b82f6' },
+  { id: 'terminal', name: 'Terminal', kind: 'terminal', space: 'Dev', color: '#2b2b33' },
+];
+
+// Prompt-in-URL support. If a site changes this, the app still opens; the prompt just won't prefill.
+const ASK = {
+  claude: (q) => `https://claude.ai/new?q=${encodeURIComponent(q)}`,
+  chatgpt: (q) => `https://chatgpt.com/?q=${encodeURIComponent(q)}`,
+  grok: (q) => `https://grok.com/?q=${encodeURIComponent(q)}`,
+};
+
+// ---------- State ----------
+const STORE = 'desk.v1';
+const saved = JSON.parse(localStorage.getItem(STORE) || 'null') || {};
+const S = {
+  apps: saved.apps || DEFAULT_APPS,
+  tabs: (saved.tabs || []).filter((t) => t.kind === 'web'),   // shells don't survive a restart
+  panes: [],
+  focus: 0,
+  mru: [],
+  compact: !!saved.compact,
+};
+S.panes = (saved.panes || []).filter((id) => find(id) && find(id).kind !== 'native');
+const views = new Map();   // id -> { el, title, badge, favicon, url, loading, term, fit, exited }
+
+function persist() {
+  localStorage.setItem(STORE, JSON.stringify({
+    apps: S.apps, tabs: S.tabs.filter((t) => t.kind === 'web'), compact: S.compact,
+    panes: S.panes.filter((id) => find(id)?.kind === 'web' || id === 'terminal' || id === 'calendar'),
+  }));
+}
+function find(id) { return S.apps.find((a) => a.id === id) || S.tabs.find((t) => t.id === id); }
+function spaces() { return [...new Set(S.apps.map((a) => a.space || 'Apps'))]; }
+function navOrder() { return [...spaces().flatMap((sp) => S.apps.filter((a) => (a.space || 'Apps') === sp)), ...S.tabs]; }
+function label(item) { const v = views.get(item.id); return (item.kind === 'terminal' && v?.title) || item.name; }
+
+// ---------- Icons ----------
+function iconHTML(item, size = '') {
+  const v = views.get(item.id);
+  const letter = esc((item.name || '?')[0].toUpperCase());
+  const bg = item.color || '#3a3a44';
+  if (item.kind === 'terminal') {
+    return `<span class="icon ${size}" style="background:${bg}"><svg viewBox="0 0 20 20" width="60%" height="60%"><path d="M5 6l4 4-4 4M10.5 14H15" fill="none" stroke="#9cf0b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+  }
+  const src = v?.favicon || (item.url && !DEMO ? `https://www.google.com/s2/favicons?domain=${host(item.url)}&sz=64` : '');
+  const img = src && item.kind === 'web' ? `<img src="${esc(src)}" onerror="this.remove()">` : '';
+  return `<span class="icon ${size}" style="background:${img ? 'transparent' : bg}">${img || letter}</span>`;
+}
+document.addEventListener('error', (e) => {           // favicon failed: fall back to the letter tile
+  const img = e.target;
+  if (img.tagName === 'IMG' && img.parentElement?.classList.contains('icon')) {
+    const span = img.parentElement; span.style.background = '#3a3a44'; img.remove();
+  }
+}, true);
+
+// ---------- Sidebar ----------
+function renderNav() {
+  const order = navOrder();
+  const active = S.panes[S.focus];
+  const row = (item) => {
+    const v = views.get(item.id);
+    const n = order.indexOf(item) + 1;
+    const cls = ['item', item.id === active && 'active', S.panes.length > 1 && S.panes.includes(item.id) && 'in-split'].filter(Boolean).join(' ');
+    const meta = [
+      v?.badge ? `<span class="badge">${esc(v.badge)}</span>` : '',
+      item.kind === 'native' ? '<span class="ext">↗</span>' : '',
+      v && !v.badge && item.kind !== 'native' && !S.panes.includes(item.id) ? '<span class="dot" title="Running"></span>' : '',
+      S.tabs.includes(item) ? `<span class="close" data-close="${item.id}" title="Close">×</span>` : '',
+      n <= 9 ? `<span class="num">⌘${n}</span>` : '',
+    ].join('');
+    return `<button class="${cls}" data-id="${item.id}" title="${esc(label(item))}">${iconHTML(item)}<span class="name">${esc(label(item))}</span><span class="meta">${meta}</span>${v?.badge ? '<span class="badge-mini"></span>' : ''}</button>`;
+  };
+  let html = spaces().map((sp) => `<div class="group-title">${esc(sp)}</div>` + S.apps.filter((a) => (a.space || 'Apps') === sp).map(row).join('')).join('');
+  if (S.tabs.length) html += `<div class="group-title">Open</div>` + S.tabs.map(row).join('');
+  $('#nav').innerHTML = html;
+}
+
+$('#nav').addEventListener('click', (e) => {
+  const close = e.target.closest('[data-close]');
+  if (close) { e.stopPropagation(); closeTab(close.dataset.close); return; }
+  const btn = e.target.closest('.item');
+  if (btn) show(btn.dataset.id, { split: e.shiftKey });
+});
+$('#nav').addEventListener('auxclick', (e) => {
+  const btn = e.target.closest('.item');
+  if (btn && e.button === 1 && S.tabs.some((t) => t.id === btn.dataset.id)) closeTab(btn.dataset.id);
+});
+$('#nav').addEventListener('contextmenu', (e) => {
+  const btn = e.target.closest('.item');
+  if (!btn) return;
+  e.preventDefault();
+  itemMenu(find(btn.dataset.id), e.clientX, e.clientY);
+});
+
+// ---------- Views ----------
+function ensureView(item) {
+  if (views.has(item.id)) return views.get(item.id);
+  const v = { title: '', badge: '', favicon: '', url: item.url, loading: false };
+  views.set(item.id, v);
+  if (item.kind === 'calendar') { v.el = document.createElement('div'); v.el.className = 'view cal-view'; $('#stage').appendChild(v.el); startCalendar(item, v); return v; }
+  if (item.kind === 'terminal') { v.el = document.createElement('div'); v.el.className = 'view term'; $('#stage').appendChild(v.el); startTerminal(item, v); return v; }
+  if (DEMO) { v.el = placeholder(item); $('#stage').appendChild(v.el); return v; }
+
+  const wv = document.createElement('webview');
+  wv.className = 'view';
+  wv.setAttribute('partition', partitionFor(item));  // logins survive restarts
+  wv.setAttribute('allowpopups', '');
+  wv.setAttribute('src', item.url);
+  wv.addEventListener('did-start-loading', () => { v.loading = true; paintPanes(); });
+  wv.addEventListener('did-stop-loading', () => { v.loading = false; paintPanes(); });
+  wv.addEventListener('page-title-updated', (e) => {
+    v.title = e.title;
+    const m = e.title.match(/\((\d[\d,]*)\)/);       // "Inbox (12)" style unread counts
+    v.badge = m ? m[1] : '';
+    if (S.tabs.includes(item)) item.name = e.title.replace(/\s*[-|–—]\s*[^-|–—]*$/, '') || item.name;
+    renderNav(); paintPanes();
+  });
+  wv.addEventListener('page-favicon-updated', (e) => { v.favicon = e.favicons[0] || ''; renderNav(); });
+  wv.addEventListener('did-navigate', (e) => { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); });
+  wv.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); } });
+  wv.addEventListener('focus', () => focusId(item.id));
+  v.el = wv;
+  $('#stage').appendChild(wv);
+  return v;
+}
+// Apps with a profile get their own cookie jar, so three Outlook accounts can be signed in at once.
+function partitionFor(item) {
+  const p = String(item.profile || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return p ? `persist:desk-${p}` : 'persist:desk';
+}
+function persistTabUrl(item, url) { if (S.tabs.includes(item)) { item.url = url; persist(); } }
+
+function placeholder(item) {
+  const el = document.createElement('div');
+  el.className = 'view placeholder';
+  el.innerHTML = `<div class="ph-inner">${iconHTML(item, 'xl')}<h3>${esc(item.name)}</h3><code>${esc(item.url || '')}</code>
+    <div class="ph-lines"><i></i><i></i><i></i></div></div>`;
+  el.addEventListener('mousedown', () => focusId(item.id));
+  return el;
+}
+
+function destroyView(id) {
+  const v = views.get(id);
+  if (!v) return;
+  if (v.term) { window.desk?.pty.kill(id); v.term.dispose(); }
+  v.el.remove();
+  views.delete(id);
+}
+
+// ---------- Terminal ----------
+const TERM_THEME = {
+  background: '#111114', foreground: '#e4e4e9', cursor: '#8b9cff', cursorAccent: '#111114',
+  selectionBackground: '#8b9cff44', black: '#1c1c21', brightBlack: '#5d5d66',
+  red: '#ff6b6b', green: '#7ee2a0', yellow: '#f5d37a', blue: '#8b9cff', magenta: '#d39bff', cyan: '#78d6e6', white: '#d6d6dc',
+  brightRed: '#ff8a8a', brightGreen: '#9cf0b8', brightYellow: '#ffe299', brightBlue: '#a9b6ff', brightMagenta: '#e2b8ff', brightCyan: '#9ae6f2', brightWhite: '#ffffff',
+};
+
+function startTerminal(item, v) {
+  if (DEMO || !window.Terminal || !window.FitAddon) {
+    v.el.classList.add('placeholder');
+    v.el.innerHTML = `<pre class="fake-term"><b>~</b> <i>❯</i> npm run dev\n\n  <i>▲</i> ready on http://localhost:3000\n\n<b>~</b> <i>❯</i> <span class="cur"> </span></pre>`;
+    v.el.addEventListener('mousedown', () => focusId(item.id));
+    return;
+  }
+  const term = new window.Terminal({
+    fontFamily: '"SF Mono", Menlo, Monaco, monospace', fontSize: 13, lineHeight: 1.25,
+    cursorBlink: true, macOptionIsMeta: true, scrollback: 10000, theme: TERM_THEME, allowProposedApi: true,
+  });
+  const fit = new window.FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(v.el);
+  v.term = term; v.fit = fit;
+  term.textarea?.addEventListener('focus', () => focusId(item.id));
+  term.onTitleChange((t) => { v.title = t.replace(/^.*?:\s*/, '') || ''; renderNav(); paintPanes(); });
+
+  if (!window.desk?.pty) { term.write('Terminal needs the Desk app (npm start).\r\n'); return; }
+  const spawn = () => {
+    v.exited = false;
+    safeFit(v);
+    window.desk.pty.spawn({ id: item.id, cols: term.cols, rows: term.rows }).then((r) => {
+      if (!r.ok) term.write(`\x1b[31m${r.error}\x1b[0m\r\n`);
+    });
+  };
+  term.onData((d) => {
+    if (v.exited) { if (d === '\r') { term.clear(); spawn(); } return; }
+    window.desk.pty.write(item.id, d);
+  });
+  term.onResize(({ cols, rows }) => window.desk.pty.resize(item.id, cols, rows));
+  new ResizeObserver(() => safeFit(v)).observe(v.el);
+  requestAnimationFrame(spawn);
+}
+function safeFit(v) {
+  if (!v.fit || v.el.classList.contains('parked')) return;
+  try { v.fit.fit(); } catch { /* not laid out yet */ }
+}
+if (window.desk?.pty) {
+  window.desk.pty.onData((id, data) => views.get(id)?.term?.write(data));
+  window.desk.pty.onExit((id) => {
+    const v = views.get(id);
+    if (!v?.term) return;
+    v.exited = true; v.title = '';
+    v.term.write('\r\n\x1b[90m[shell exited, press Enter to start a new one]\x1b[0m\r\n');
+    renderNav(); paintPanes();
+  });
+}
+
+function newTerminal(opts = {}) {
+  const n = S.tabs.filter((t) => t.kind === 'terminal').length + 2;
+  const tab = { id: uid('term-'), name: `Terminal ${n}`, kind: 'terminal', color: '#2b2b33' };
+  S.tabs.push(tab);
+  show(tab.id, opts);
+}
+
+// ---------- Panes & layout ----------
+const GAP = 8, HEAD = 38;
+function geom(i, n) {
+  const w = `((100% - ${GAP * (n + 1)}px) / ${n})`;
+  return { left: `calc(${GAP}px + ${i} * (${w} + ${GAP}px))`, width: `calc(${w})` };
+}
+
+function layout() {
+  const stage = $('#stage');
+  const n = S.panes.length;
+  stage.classList.toggle('stage-multi', n > 1);
+  $('#home').hidden = n > 0;
+
+  // Pane chrome (headers and frames)
+  stage.querySelectorAll('.pane').forEach((p) => { if (+p.dataset.i >= n) p.remove(); });
+  S.panes.forEach((id, i) => {
+    let p = stage.querySelector(`.pane[data-i="${i}"]`);
+    if (!p) { p = document.createElement('div'); p.className = 'pane'; p.dataset.i = i; stage.insertBefore(p, stage.firstChild.nextSibling); }
+    const g = geom(i, n);
+    p.style.left = g.left; p.style.width = g.width;
+  });
+
+  // Views: visible ones sit inside their pane, the rest are parked (still alive, never reloaded).
+  for (const [id, v] of views) {
+    const i = S.panes.indexOf(id);
+    if (i === -1) { v.el.classList.add('parked'); continue; }
+    const g = geom(i, n);
+    Object.assign(v.el.style, {
+      left: `calc(${g.left} + 1px)`, width: `calc(${g.width} - 2px)`,
+      top: `${GAP + 1 + HEAD}px`, height: `calc(100% - ${GAP * 2 + 2 + HEAD}px)`,
+    });
+    const wasParked = v.el.classList.contains('parked');
+    v.el.classList.remove('parked');
+    if (wasParked && id === 'calendar') requestAnimationFrame(() => paintCalendar(true));
+    if (v.term) requestAnimationFrame(() => safeFit(v));
+  }
+  paintPanes();
+}
+
+const ICONS = {
+  back: '<svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  fwd: '<svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  reload: '<svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  split: '<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 3v10" stroke="currentColor" stroke-width="1.5"/></svg>',
+  ext: '<svg viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V13H3V5h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  screen: '<svg viewBox="0 0 16 16"><rect x="1.5" y="3" width="8" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="11" y="4.5" width="3.5" height="7.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 13h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  close: '<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+};
+
+function paintPanes() {
+  const n = S.panes.length;
+  S.panes.forEach((id, i) => {
+    const p = $(`#stage .pane[data-i="${i}"]`);
+    const item = find(id), v = views.get(id);
+    if (!p || !item) return;
+    p.classList.toggle('focused', i === S.focus);
+    p.classList.toggle('loading', !!v?.loading);
+    const isWeb = item.kind === 'web';
+    const sub = isWeb ? host(v?.url || item.url) : item.kind === 'terminal' ? (v?.exited ? 'exited' : 'shell') : item.kind === 'calendar' ? 'all accounts' : '';
+    p.innerHTML = `
+      <div class="pane-head">
+        ${isWeb ? `<button class="pbtn" data-act="back" title="Back (⌘[)">${ICONS.back}</button><button class="pbtn" data-act="fwd" title="Forward (⌘])">${ICONS.fwd}</button><button class="pbtn" data-act="reload" title="Reload (⌘R)">${ICONS.reload}</button>` : ''}
+        <div class="title">${iconHTML(item)}<b>${esc(label(item))}</b><span>${esc(sub)}</span></div>
+        ${isWeb ? `<button class="pbtn" data-act="popout" title="Send to other screen (⌘⇧O)">${ICONS.screen}</button><button class="pbtn" data-act="ext" title="Open in browser">${ICONS.ext}</button>` : ''}
+        ${n < 3 ? `<button class="pbtn" data-act="split" title="Split (⌘\\)">${ICONS.split}</button>` : ''}
+        ${n > 1 ? `<button class="pbtn" data-act="close" title="Close pane (⌘W)">${ICONS.close}</button>` : ''}
+      </div><div class="progress"></div>`;
+  });
+}
+
+$('#stage').addEventListener('click', (e) => {
+  const p = e.target.closest('.pane');
+  if (!p) return;
+  const i = +p.dataset.i;
+  S.focus = i;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  const id = S.panes[i], v = views.get(id), wv = v?.el;
+  const isWv = wv?.tagName === 'WEBVIEW';
+  if (act === 'back' && isWv && wv.canGoBack()) wv.goBack();
+  if (act === 'fwd' && isWv && wv.canGoForward()) wv.goForward();
+  if (act === 'reload' && isWv) wv.reload();
+  if (act === 'ext') openExternal(v?.url || find(id).url);
+  if (act === 'close') closePane(i);
+  if (act === 'popout') { popout(id); return; }
+  if (act === 'split') openPalette('split');
+  renderNav(); paintPanes();
+});
+
+function focusId(id) {
+  const i = S.panes.indexOf(id);
+  if (i === -1 || i === S.focus) return;
+  S.focus = i; touch(id); renderNav(); paintPanes();
+}
+function focusView() {
+  const v = views.get(S.panes[S.focus]);
+  if (!v) return;
+  if (v.term) v.term.focus(); else v.el.focus?.();
+}
+function touch(id) { S.mru = [id, ...S.mru.filter((x) => x !== id)].slice(0, 30); }
+
+// ---------- Opening things ----------
+function show(id, { split = false } = {}) {
+  const item = find(id);
+  if (!item) return;
+  if (item.kind === 'native') return launchNative(item);
+  ensureView(item);
+  const at = S.panes.indexOf(id);
+  if (at !== -1) S.focus = at;
+  else if (!S.panes.length) { S.panes = [id]; S.focus = 0; }
+  else if (split && S.panes.length < 3) { S.panes.splice(S.focus + 1, 0, id); S.focus += 1; }
+  else S.panes[S.focus] = id;
+  touch(id); persist(); renderNav(); layout();
+  requestAnimationFrame(focusView);
+}
+
+function openUrl(url, opts, profile) {
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  const tab = { id: uid('tab-'), name: host(url) || url, kind: 'web', url, color: '#3a3a44', profile };
+  S.tabs.push(tab);
+  show(tab.id, opts);
+}
+
+async function launchNative(item) {
+  toast(`Opening ${item.name}…`);
+  if (DEMO) return;
+  const r = await window.desk.launch(item.native);
+  if (!r.ok) toast(item.url ? `Couldn't find ${item.native}. Right-click for the web version.` : `Couldn't open ${item.native}`);
+}
+function openExternal(url) { if (DEMO) window.open(url, '_blank'); else window.desk.openExternal(url); }
+
+function closePane(i) {
+  S.panes.splice(i, 1);
+  S.focus = Math.max(0, Math.min(S.focus, S.panes.length - 1));
+  persist(); renderNav(); layout();
+}
+function closeTab(id) {
+  const i = S.panes.indexOf(id);
+  if (i !== -1) S.panes.splice(i, 1);
+  S.focus = Math.max(0, Math.min(S.focus, S.panes.length - 1));
+  destroyView(id);
+  S.tabs = S.tabs.filter((t) => t.id !== id);
+  persist(); renderNav(); layout();
+}
+function unload(id) {
+  const i = S.panes.indexOf(id);
+  if (i !== -1) closePane(i);
+  destroyView(id); renderNav(); layout();
+  if (!unload.quiet) toast('Unloaded to free memory');
+}
+// Second screen: send the focused page over as its own window, or move all of Desk.
+async function popout(id = S.panes[S.focus]) {
+  const item = find(id);
+  if (!item || item.kind !== 'web') return toast('Only web pages can go to the other screen');
+  const url = views.get(id)?.url || item.url;
+  if (DEMO) return toast(`Sent ${item.name} to the other screen`);
+  const r = await window.desk.popout(url, partitionFor(item));
+  if (!r.ok) return toast(r.error);
+  toast(r.otherScreen ? `${item.name} is on your other screen` : `${item.name} opened in its own window`);
+  unload.quiet = true;
+  if (S.tabs.includes(item)) closeTab(id); else unload(id);
+  unload.quiet = false;
+}
+async function swapDisplay() {
+  if (DEMO) return toast('Moved Desk to the other screen');
+  const r = await window.desk.swapDisplay();
+  if (!r.ok) toast(r.error);
+}
+
+function goHome() { S.panes = []; S.focus = 0; persist(); renderNav(); layout(); }
+
+function askAll(q) {
+  q = q.trim();
+  if (!q) return;
+  const ids = Object.keys(ASK).filter(find);
+  ids.forEach((id) => {
+    const url = ASK[id](q), v = views.get(id);
+    if (!v) { ensureView({ ...find(id), url }); return; }
+    if (v.el.tagName === 'WEBVIEW') v.el.loadURL(url);
+  });
+  S.panes = ids; S.focus = 0;
+  ids.forEach(touch); persist(); renderNav(); layout();
+}
+function askOne(id, q) {
+  const url = ASK[id](q), v = views.get(id);
+  if (!v) ensureView({ ...find(id), url });
+  else if (v.el.tagName === 'WEBVIEW') v.el.loadURL(url);
+  show(id);
+}
+
+// ---------- Command palette ----------
+let palMode = 'go', palRows = [], palSel = 0;
+
+function openPalette(mode = 'go', prefill = '') {
+  palMode = mode;
+  $('#palette').hidden = false;
+  const input = $('#palette-input');
+  input.value = prefill;
+  input.placeholder = mode === 'split' ? 'Open beside the current pane…' : 'Jump to an app, open a URL, or ask an AI…';
+  input.focus();
+  renderPalette();
+}
+function closePalette() { $('#palette').hidden = true; focusView(); }
+
+function fuzzy(q, s) {
+  q = q.toLowerCase(); s = (s || '').toLowerCase();
+  if (!q) return 1;
+  let qi = 0, score = 0, last = -2;
+  for (let i = 0; i < s.length && qi < q.length; i++) {
+    if (s[i] === q[qi]) {
+      score += 1 + (i === last + 1 ? 3 : 0) + (i === 0 || s[i - 1] === ' ' || s[i - 1] === '.' ? 4 : 0);
+      last = i; qi++;
+    }
+  }
+  return qi === q.length ? score - s.length * 0.01 : 0;
+}
+function highlight(q, s) {
+  if (!q) return esc(s);
+  let qi = 0, out = '';
+  for (const ch of s) {
+    if (qi < q.length && ch.toLowerCase() === q[qi].toLowerCase()) { out += `<em>${esc(ch)}</em>`; qi++; }
+    else out += esc(ch);
+  }
+  return out;
+}
+
+function renderPalette() {
+  const q = $('#palette-input').value.trim();
+  const rows = [];
+  const items = [...S.apps, ...S.tabs];
+  const split = palMode === 'split';
+
+  // Apps and open tabs
+  let matches = items.map((it) => ({ it, s: Math.max(fuzzy(q, label(it)), fuzzy(q, host(views.get(it.id)?.url || it.url)) * 0.6) }))
+    .filter((m) => m.s > 0 && !(split && m.it.kind === 'native'));
+  if (!q) {
+    const rank = (id) => { const r = S.mru.indexOf(id); return r === -1 ? 99 : r; };
+    matches.sort((a, b) => rank(a.it.id) - rank(b.it.id));
+  } else matches.sort((a, b) => b.s - a.s);
+  matches.slice(0, q ? 8 : 12).forEach(({ it }) => rows.push({
+    sec: q ? 'Apps' : (S.mru.includes(it.id) ? 'Recent' : 'Apps'),
+    html: `${iconHTML(it)}<span class="p-label">${highlight(q, label(it))}</span><span class="p-sub">${it.kind === 'native' ? 'Mac app' : it.kind === 'terminal' ? 'Terminal' : it.kind === 'calendar' ? 'All accounts' : esc(host(views.get(it.id)?.url || it.url))}</span>`,
+    run: (shift) => show(it.id, { split: split || shift }),
+  }));
+
+  if (q && !split && /^(todo|to-do|task)\b/i.test(q)) {
+    const text = q.replace(/^(todo|to-do|task)[:\s]*/i, '');
+    if (text) rows.push({ sec: 'To-do', html: `<span class="glyph">✓</span><span class="p-label">Add to-do: “${esc(text)}”</span><span class="p-sub">↵</span>`, run: () => { addTodo(text); toast('Added to your to-do list'); } });
+  }
+  if (q && !split) {
+    const looksUrl = /^https?:\/\//i.test(q) || (/^[^\s]+\.[a-z]{2,}(\/\S*)?$/i.test(q));
+    if (looksUrl) rows.unshift({ sec: 'Open', html: `<span class="glyph">↗</span><span class="p-label">Open <b>${esc(q)}</b></span><span class="p-sub">new tab</span>`, run: (sh) => openUrl(q, { split: sh }) });
+    const ask = q.replace(/^ask\s+/i, '');
+    rows.push({ sec: 'Ask', html: `<span class="glyph">✦</span><span class="p-label">Ask all three: “${esc(ask)}”</span><span class="p-sub">side by side</span>`, run: () => askAll(ask) });
+    Object.keys(ASK).filter(find).forEach((id) => rows.push({
+      sec: 'Ask', html: `${iconHTML(find(id))}<span class="p-label">Ask ${esc(find(id).name)}: “${esc(ask)}”</span>`, run: () => askOne(id, ask),
+    }));
+    rows.push({ sec: 'Ask', html: `<span class="glyph">⌕</span><span class="p-label">Search Google for “${esc(q)}”</span>`, run: (sh) => openUrl(`https://www.google.com/search?q=${encodeURIComponent(q)}`, { split: sh }) });
+  }
+
+  // Commands
+  const cmds = [
+    ...(split ? [] : [{ name: 'Open to-do list', key: '⌘J', run: () => toggleTodo(true) }]),
+    { name: 'New terminal', key: '⌘E', run: (sh) => newTerminal({ split: split || sh }) },
+    ...(split ? [] : [
+      { name: S.panes.length > 1 ? 'Close split' : 'Split view', key: '⌘\\', run: () => toggleSplit() },
+      { name: 'Send this pane to the other screen', key: '⌘⇧O', run: () => popout() },
+      { name: 'Move Desk to the other screen', key: '⌘⇧M', run: swapDisplay },
+      { name: 'Add an app…', run: () => openModal() },
+      { name: 'Go home', key: '⌘0', run: goHome },
+      { name: S.compact ? 'Expand sidebar' : 'Collapse sidebar', key: '⌘⇧S', run: toggleCompact },
+    ]),
+  ];
+  cmds.map((c) => ({ c, s: fuzzy(q, c.name) })).filter((m) => m.s > 0).sort((a, b) => b.s - a.s).slice(0, q ? 3 : 5)
+    .forEach(({ c }) => rows.push({ sec: 'Commands', html: `<span class="glyph">›</span><span class="p-label">${highlight(q, c.name)}</span><span class="p-sub">${c.key || ''}</span>`, run: c.run }));
+
+  palRows = rows; palSel = 0;
+  let last = '';
+  $('#palette-list').innerHTML = rows.map((r, i) => {
+    const head = r.sec !== last ? `<div class="p-sec">${r.sec}</div>` : '';
+    last = r.sec;
+    return `${head}<button class="p-row${i === 0 ? ' sel' : ''}" data-i="${i}">${r.html}</button>`;
+  }).join('') || '<div class="p-sec">Nothing matches</div>';
+}
+function movePal(d) {
+  if (!palRows.length) return;
+  palSel = (palSel + d + palRows.length) % palRows.length;
+  document.querySelectorAll('.p-row').forEach((r) => r.classList.toggle('sel', +r.dataset.i === palSel));
+  document.querySelector('.p-row.sel')?.scrollIntoView({ block: 'nearest' });
+}
+function runPal(i, shift) { const r = palRows[i]; if (!r) return; $('#palette').hidden = true; r.run(shift); }
+
+$('#palette-input').addEventListener('input', renderPalette);
+$('#palette-input').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) { e.preventDefault(); movePal(1); }
+  else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) { e.preventDefault(); movePal(-1); }
+  else if (e.key === 'Enter') { e.preventDefault(); runPal(palSel, e.shiftKey); }
+  else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+});
+$('#palette-list').addEventListener('click', (e) => { const r = e.target.closest('.p-row'); if (r) runPal(+r.dataset.i, e.shiftKey); });
+$('#palette').addEventListener('mousedown', (e) => { if (e.target.id === 'palette') closePalette(); });
+
+function toggleSplit() {
+  if (S.panes.length > 1) { S.panes = [S.panes[S.focus]]; S.focus = 0; persist(); renderNav(); layout(); }
+  else openPalette('split');
+}
+function toggleCompact() { S.compact = !S.compact; document.body.classList.toggle('compact', S.compact); persist(); }
+
+// ---------- Context menu ----------
+function itemMenu(item, x, y) {
+  const isTab = S.tabs.includes(item), loaded = views.has(item.id);
+  const entries = [];
+  if (item.kind === 'native') {
+    entries.push(['Open ' + item.name, () => launchNative(item)]);
+    if (item.url) entries.push(['Open web version here', () => openUrl(item.url)]);
+  } else {
+    entries.push(['Open', () => show(item.id)], ['Open in split', () => show(item.id, { split: true })]);
+    if (item.kind === 'web') entries.push(['Open on other screen', () => { show(item.id); popout(item.id); }]);
+    if (item.kind === 'calendar') entries.push(['Calendar accounts…', () => openCalSettings()]);
+    if (item.kind === 'web') entries.push(['Open in browser', () => openExternal(views.get(item.id)?.url || item.url)]);
+    if (loaded && item.kind === 'web') entries.push(['Reload', () => views.get(item.id).el.reload?.()]);
+    if (loaded && !isTab) entries.push(['Unload (free memory)', () => unload(item.id)]);
+  }
+  entries.push('-');
+  if (isTab) {
+    if (item.kind === 'web') entries.push(['Pin to sidebar', () => pinTab(item)]);
+    entries.push(['Close', () => closeTab(item.id)]);
+  } else {
+    entries.push(['Edit…', () => openModal(item)], ['Remove from sidebar', () => removeApp(item)]);
+  }
+  const ctx = $('#ctx');
+  ctx.innerHTML = entries.map((e, i) => (e === '-' ? '<hr>' : `<button data-i="${i}">${esc(e[0])}</button>`)).join('');
+  ctx.hidden = false;
+  ctx.style.left = Math.min(x, innerWidth - 210) + 'px';
+  ctx.style.top = Math.min(y, innerHeight - ctx.offsetHeight - 10) + 'px';
+  ctx.onclick = (e) => { const b = e.target.closest('button'); if (b) { ctx.hidden = true; entries[+b.dataset.i][1](); } };
+}
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#ctx')) $('#ctx').hidden = true; });
+
+function pinTab(tab) {
+  S.tabs = S.tabs.filter((t) => t !== tab);
+  S.apps.push({ ...tab, space: 'Pinned' });
+  persist(); renderNav(); renderHome();
+}
+function removeApp(item) {
+  const i = S.panes.indexOf(item.id);
+  if (i !== -1) closePane(i);
+  destroyView(item.id);
+  S.apps = S.apps.filter((a) => a !== item);
+  persist(); renderNav(); renderHome(); layout();
+}
+
+// ---------- Add / edit app ----------
+let editing = null;
+const form = $('#app-form');
+function openModal(item = null) {
+  editing = item;
+  $('#modal-title').textContent = item ? `Edit ${item.name}` : 'Add an app';
+  form.reset();
+  if (item) {
+    form.name.value = item.name; form.url.value = item.url || ''; form.native.value = item.native || ''; form.space.value = item.space || '';
+    form.profile.value = item.profile || '';
+    form.querySelector(`[name=kind][value=${item.kind === 'native' ? 'native' : 'web'}]`).checked = true;
+  }
+  $('#space-list').innerHTML = spaces().map((s) => `<option value="${esc(s)}">`).join('');
+  syncKind();
+  $('#modal').hidden = false;
+  form.name.focus();
+}
+function syncKind() {
+  const native = form.kind.value === 'native';
+  form.querySelector('.for-web').hidden = native;
+  form.querySelector('.for-native').hidden = !native;
+}
+form.addEventListener('change', (e) => { if (e.target.name === 'kind') syncKind(); });
+$('#modal-cancel').onclick = () => { $('#modal').hidden = true; };
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const kind = form.kind.value;
+  let url = form.url.value.trim();
+  if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+  if (kind === 'web' && !url) return form.url.focus();
+  if (kind === 'native' && !form.native.value.trim()) return form.native.focus();
+  const data = {
+    name: form.name.value.trim(), kind, url: url || undefined,
+    native: kind === 'native' ? form.native.value.trim() : undefined,
+    space: form.space.value.trim() || 'Apps',
+    profile: kind === 'web' ? form.profile.value.trim() || undefined : undefined,
+  };
+  if (editing) {
+    const changedUrl = editing.url !== data.url || editing.profile !== data.profile;
+    Object.assign(editing, data);
+    if (changedUrl) destroyView(editing.id);
+  } else {
+    const palette = ['#7c6cf2', '#e0567a', '#2fa4a9', '#e08a2f', '#4f8cf0', '#3fae6a'];
+    S.apps.push({ id: uid('app-'), color: palette[S.apps.length % palette.length], ...data });
+  }
+  $('#modal').hidden = true;
+  persist(); renderNav(); renderHome(); layout();
+});
+
+// ---------- Home ----------
+function renderHome() {
+  $('#home-grid').innerHTML = spaces().map((sp) => `
+    <div class="home-group"><h4>${esc(sp)}</h4><div class="cards">
+      ${S.apps.filter((a) => (a.space || 'Apps') === sp).map((a) => `
+        <button class="card" data-id="${a.id}">${iconHTML(a, 'lg')}
+          <span><div class="c-name">${esc(a.name)}</div><div class="c-sub">${a.kind === 'native' ? 'Mac app' : a.kind === 'terminal' ? 'Built-in shell' : a.kind === 'calendar' ? 'All accounts' : esc(host(a.url)) + (a.profile ? ' · own login' : '')}</div></span>
+        </button>`).join('')}
+    </div></div>`).join('');
+}
+$('#home-grid').addEventListener('click', (e) => { const c = e.target.closest('.card'); if (c) show(c.dataset.id, { split: e.shiftKey }); });
+$('#home-grid').addEventListener('contextmenu', (e) => { const c = e.target.closest('.card'); if (c) { e.preventDefault(); itemMenu(find(c.dataset.id), e.clientX, e.clientY); } });
+$('#ask-form').addEventListener('submit', (e) => { e.preventDefault(); askAll($('#ask-input').value); $('#ask-input').value = ''; });
+
+function tick() {
+  const d = new Date();
+  $('#clock').textContent = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const h = d.getHours();
+  const part = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  $('#date').textContent = `${part}  ·  ${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+}
+
+// ---------- Keyboard ----------
+function shortcut({ key, meta, ctrl, shift }) {
+  const mod = meta || (!/Mac/.test(navigator.platform) && ctrl);
+  if (ctrl && key === 'tab') {                    // flip to the last app you used
+    const prev = S.mru.find((id) => id !== S.panes[S.focus] && find(id));
+    if (prev) show(prev);
+    return true;
+  }
+  if (!mod) return false;
+  if (key === 'k' || key === 'l' || key === 't') { openPalette(); return true; }
+  if (key === 'e') { newTerminal({ split: shift }); return true; }
+  if (key === 'j') { toggleTodo(); return true; }
+  if (key === 's' && shift) { toggleCompact(); return true; }
+  if (key === 'o' && shift) { popout(); return true; }
+  if (key === 'm' && shift) { swapDisplay(); return true; }
+  if (key === '\\') { toggleSplit(); return true; }
+  if (key === '0') { goHome(); return true; }
+  if (/^[1-9]$/.test(key)) { const it = navOrder()[+key - 1]; if (it) show(it.id, { split: shift }); return true; }
+  const v = views.get(S.panes[S.focus]);
+  const wv = v?.el?.tagName === 'WEBVIEW' ? v.el : null;
+  if (key === 'w') {
+    const id = S.panes[S.focus];
+    if (id && S.tabs.some((t) => t.id === id)) closeTab(id);
+    else if (S.panes.length) closePane(S.focus);
+    return true;
+  }
+  if (key === 'r') { wv?.reload(); return true; }
+  if (key === '[') { if (wv?.canGoBack()) wv.goBack(); return true; }
+  if (key === ']') { if (wv?.canGoForward()) wv.goForward(); return true; }
+  return false;
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Meta') document.body.classList.add('cmd-held');
+  if (e.key === 'Escape') { $('#modal').hidden = true; $('#ctx').hidden = true; }
+  if (!$('#palette').hidden && !e.metaKey) return;   // palette has its own keys
+  if (!$('#modal').hidden) return;
+  if (shortcut({ key: e.key.toLowerCase(), meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey })) e.preventDefault();
+});
+document.addEventListener('keyup', (e) => { if (e.key === 'Meta') document.body.classList.remove('cmd-held'); });
+window.addEventListener('blur', () => document.body.classList.remove('cmd-held'));
+
+// ---------- Wiring ----------
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+$('#search-btn').onclick = () => openPalette();
+$('#home-btn').onclick = goHome;
+$('#add-btn').onclick = () => openModal();
+$('#todo-btn').onclick = () => toggleTodo();
+$('#compact-btn').onclick = toggleCompact;
+
+if (window.desk) {
+  // A link opened from Mail 2 should open signed in as Mail 2.
+  window.desk.onOpenUrl((url, fromId) => {
+    let profile;
+    for (const [id, v] of views) {
+      if (v.el.tagName === 'WEBVIEW' && v.el.getWebContentsId?.() === fromId) profile = find(id)?.profile;
+    }
+    openUrl(url, { split: false }, profile);
+  });
+  window.desk.onShortcut((k) => { if (!$('#palette').hidden && k.key === 'k') closePalette(); else shortcut(k); });
+  window.desk.onSummoned(() => focusView());
+}
+
+document.body.classList.toggle('demo', DEMO);
+document.body.classList.toggle('compact', S.compact);
+S.panes.forEach((id) => ensureView(find(id)));
+renderNav(); renderHome(); layout(); tick();
+setInterval(tick, 10_000);
+
+// Lets a browser preview open a given state, e.g. index.html#split=claude,terminal
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.get('split')) hash.get('split').split(',').forEach((id, i) => show(id, { split: i > 0 }));
+if (hash.get('palette') !== null) openPalette('go', hash.get('palette'));
