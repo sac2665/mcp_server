@@ -9,27 +9,21 @@
 </head>
 <body>
   <aside id="sidebar">
-    <div class="traffic-space"></div>
-    <button id="search-btn" class="search-btn" title="Search or jump (⌘K)">
-      <svg viewBox="0 0 20 20" width="14" height="14"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <span class="label">Search or jump</span>
-      <kbd>⌘K</kbd>
-    </button>
+    <div class="side-top">
+      <div class="traffic-space"></div>
+      <button id="search-btn" class="round-btn" title="Search or jump (⌘K)"><svg viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+      <button id="add-btn" class="round-btn" title="Add an app"><svg viewBox="0 0 20 20" width="18" height="18"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    </div>
     <button id="todo-btn" class="item todo-item" title="To-do (⌘J)">
       <span class="icon todo-icon"><svg viewBox="0 0 20 20" width="15" height="15"><rect x="3.5" y="3.5" width="13" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 10l2.2 2.2L13.5 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      <span class="name">To-do</span><span id="todo-count" class="todo-count" hidden></span>
+      <span class="text"><span class="name">To-do</span><span class="sub" id="todo-sub">Nothing on the list</span></span><span id="todo-count" class="todo-count" hidden></span>
     </button>
     <nav id="nav"></nav>
     <footer class="side-footer">
-      <button id="home-btn" class="foot-btn" title="Home (⌘0)">
+      <button id="home-btn" class="foot-btn round-btn" title="Home (⌘0)">
         <svg viewBox="0 0 20 20" width="15" height="15"><path d="M3 9l7-6 7 6v8H12v-5H8v5H3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-        <span class="label">Home</span>
-      </button>
-      <button id="add-btn" class="foot-btn" title="Add an app">
-        <svg viewBox="0 0 20 20" width="15" height="15"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <span class="label">Add app</span>
-      </button>
-      <button id="compact-btn" class="foot-btn" title="Collapse sidebar (⌘⇧S)">
+              </button>
+      <button id="compact-btn" class="foot-btn round-btn" title="Collapse sidebar (⌘⇧S)">
         <svg viewBox="0 0 20 20" width="15" height="15"><rect x="3" y="4" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4v12" stroke="currentColor" stroke-width="1.6"/></svg>
       </button>
     </footer>
@@ -44,7 +38,7 @@
           <div class="next-up" id="next-up"></div>
           <form id="ask-form" class="ask">
             <input id="ask-input" autocomplete="off" placeholder="Ask Claude, ChatGPT and Grok Bot at once…">
-            <button type="submit" title="Claude and ChatGPT side by side, Grok Bot opens with the question copied">Ask all <kbd>↵</kbd></button>
+            <button type="submit" title="Claude and ChatGPT side by side, Grok Bot opens with the question copied">Ask all <svg viewBox="0 0 20 20" width="16" height="16"><path d="M10 16V4M5 9l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </form>
           <div id="home-todo" class="home-todo"></div>
           <div id="home-grid" class="home-grid"></div>

@@ -118,7 +118,10 @@ drawer.addEventListener('drop', (e) => { e.preventDefault(); saveTodos(); });
 // ---------- Sidebar count and Home ----------
 function paintTodoCount() {
   const b = document.getElementById('todo-count');
-  if (b) { const n = openTodos().length; b.textContent = n || ''; b.hidden = !n; }
+  const open = openTodos();
+  if (b) { const n = open.length; b.textContent = n || ''; b.hidden = !n; }
+  const sub = document.getElementById('todo-sub');
+  if (sub) sub.textContent = open[0]?.text || 'Nothing on the list';
 }
 function paintHomeTodos() {
   const box = document.getElementById('home-todo');

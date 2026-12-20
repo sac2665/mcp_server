@@ -287,6 +287,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const c 
 
 // ---------- Home: next up ----------
 function paintNextUp() {
+  if (typeof renderNav === 'function' && typeof S !== 'undefined') renderNav();   // keeps "next meeting" fresh in the sidebar
   const box = document.getElementById('next-up');
   if (!box) return;
   const now = new Date();

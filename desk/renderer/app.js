@@ -99,6 +99,25 @@ document.addEventListener('error', (e) => {           // favicon failed: fall ba
 }, true);
 
 // ---------- Sidebar ----------
+// Second line under each sidebar app: what it's showing right now.
+function subtitle(item, v) {
+  if (S.docked === item.id) return 'Docked beside Desk';
+  if (item.kind === 'native') return 'Mac app';
+  if (item.kind === 'terminal') return v?.exited ? 'Exited' : v?.title || (v ? 'Shell' : 'Built-in shell');
+  if (item.kind === 'calendar') {
+    try {
+      const now = new Date(), end = new Date(now); end.setHours(23, 59, 59);
+      const next = eventsBetween(now, end).find((e) => !e.allDay && e.end > now);
+      if (next) return `${next.start <= now ? 'Now' : next.start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${next.title}`;
+    } catch { /* calendar not ready */ }
+    return 'All accounts';
+  }
+  let title = (v?.title || '').replace(/\(\d[\d,]*\)\s*/, '').trim();
+  const parts = title.split(/\s+[-–|·]\s+/);
+  if (parts.length > 1) title = parts.slice(0, -1).join(' - ');   // drop the site name on the end ("… - Outlook")
+  return title && title !== item.name ? title : host(v?.url || item.url);
+}
+
 function renderNav() {
   const order = navOrder();
   const active = S.panes[S.focus];
@@ -115,7 +134,7 @@ function renderNav() {
       S.tabs.includes(item) ? `<span class="close" data-close="${item.id}" title="Close">×</span>` : '',
       n <= 9 ? `<span class="num">⌘${n}</span>` : '',
     ].join('');
-    return `<button class="${cls}" data-id="${item.id}" title="${esc(label(item))}">${iconHTML(item)}<span class="name">${esc(label(item))}</span><span class="meta">${meta}</span>${v?.badge ? '<span class="badge-mini"></span>' : ''}</button>`;
+    return `<button class="${cls}" data-id="${item.id}" title="${esc(label(item))}">${iconHTML(item)}<span class="text"><span class="name">${esc(label(item))}</span><span class="sub">${esc(subtitle(item, v))}</span></span><span class="meta">${meta}</span>${v?.badge ? '<span class="badge-mini"></span>' : ''}</button>`;
   };
   let html = spaces().map((sp) => `<div class="group-title">${esc(sp)}</div>` + S.apps.filter((a) => (a.space || 'Apps') === sp).map(row).join('')).join('');
   if (S.tabs.length) html += `<div class="group-title">Open</div>` + S.tabs.map(row).join('');
@@ -198,8 +217,8 @@ function destroyView(id) {
 
 // ---------- Terminal ----------
 const TERM_THEME = {
-  background: '#111114', foreground: '#e4e4e9', cursor: '#8b9cff', cursorAccent: '#111114',
-  selectionBackground: '#8b9cff44', black: '#1c1c21', brightBlack: '#5d5d66',
+  background: '#141414', foreground: '#e4e4e9', cursor: '#f6a03a', cursorAccent: '#141414',
+  selectionBackground: '#f6a03a44', black: '#1c1c21', brightBlack: '#5d5d66',
   red: '#ff6b6b', green: '#7ee2a0', yellow: '#f5d37a', blue: '#8b9cff', magenta: '#d39bff', cyan: '#78d6e6', white: '#d6d6dc',
   brightRed: '#ff8a8a', brightGreen: '#9cf0b8', brightYellow: '#ffe299', brightBlue: '#a9b6ff', brightMagenta: '#e2b8ff', brightCyan: '#9ae6f2', brightWhite: '#ffffff',
 };
@@ -261,7 +280,7 @@ function newTerminal(opts = {}) {
 }
 
 // ---------- Panes & layout ----------
-const GAP = 8, HEAD = 38;
+const GAP = 10, HEAD = 44;
 function geom(i, n) {
   const w = `((100% - ${GAP * (n + 1)}px) / ${n})`;
   return { left: `calc(${GAP}px + ${i} * (${w} + ${GAP}px))`, width: `calc(${w})` };
