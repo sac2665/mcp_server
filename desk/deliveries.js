@@ -4,11 +4,19 @@
 const DAY = 86400e3;
 
 // ---------- Is this email about a delivery? ----------
-const SHIP = /(dispatch|shipped|shipping|on (its|the|your) way|out for delivery|delivered|deliver(y|ing)|arriv(ing|es|al)|parcel|package|tracking|track your|order (confirm|received|placed|update)|order\b[^:]{0,20}\b(confirm|received|placed)|your order|ordered:|collect(ion|ed)? from)/i;
-const PROMO = /(\d+\s?% off|\bsale\b|\bdeals?\b|newsletter|\boffers?\b|webinar|review your|rate your|how did we do|feedback|survey|tell us what|recommended for you|back in stock|price drop|black friday|cyber monday|\bwin\b|competition)/i;
+// Subjects that only an actual order sends. A bare "delivery" isn't enough:
+// shops put "last call for Christmas delivery" in every sales email.
+const SHIP = /(dispatched|has shipped|shipped:|been shipped|is shipped|on (its|the|your) way|out for delivery|(has been|was) delivered|^delivered\b|delivered:|your (order|parcel|package|delivery|item)|order (confirm|received|placed|update|#|no\.?|number)|order\s+#?[A-Z0-9-]*\d|ordered:|thanks? (you )?for your (order|purchase)|tracking (number|info|update)|track your (order|parcel|package)|arriving (today|tomorrow|on|by|soon)|ready (for|to) (collect|collection|pick)|collect(ion)? (is )?ready|delivery (update|confirmation|scheduled|attempt)|we('ve| have) (received|dispatched|shipped)|you (sold|made a sale))/i;
+const PROMO = /(\d+\s?% off|£\d+ off|\bsale\b|\bdeals?\b|newsletter|\boffers?\b|webinar|review your|rate your|how did we do|feedback|survey|tell us what|recommended for you|back in stock|price drop|black friday|cyber monday|\bwin\b|competition|christmas|xmas|festive|last (call|chance|order date|posting)|\d+ days? (left|to go)|time (left|to order)|still time|guaranteed|in time for|gifts?\b|shop now|hurry|don'?t miss|ends (today|tonight|soon|midnight)|free (delivery|shipping|gift)|new (in|arrivals|season|collection)|limited|exclusive|treat yourself|order (now|today|by)|\bnew\b.*\bcollection\b|🎁|🚨|🎄|⏰)/i;
 function looksLikeDelivery(subject) {
   if (!subject || /^(re|fwd?|aw):/i.test(subject)) return false;
   return SHIP.test(subject) && !PROMO.test(subject);
+}
+// Belt and braces: a real delivery also has an order number, tracking, or a
+// clear shipping status in its subject.
+function isRealDelivery(i) {
+  if (!looksLikeDelivery(i.subject)) return false;
+  return !!(i.orderId || i.tracking || (i.url && /track|ship|parcel|progress/i.test(i.url)) || i.status !== 'ordered' || /order (confirm|received|placed)|thanks? (you )?for your (order|purchase)/i.test(i.subject));
 }
 
 // ---------- Pulling the details out ----------
@@ -104,8 +112,8 @@ function findItem(subject) {
 function findOrderId(text) {
   const a = text.match(/\b(\d{3}-\d{7}-\d{7})\b/);
   if (a) return a[1];
-  const g = text.match(/order\s*(?:number|no\.?|#|id)?\s*[:#]?\s*#?([A-Z0-9][A-Z0-9-]{3,19})\b/i);
-  return g && /\d/.test(g[1]) ? g[1].toUpperCase() : '';
+  const g = text.match(/order\s*(?:number|no\.?|#|id|ref(?:erence)?)\s*(?:is)?\s*[:#]?\s*#?([A-Z0-9][A-Z0-9-]{3,19})\b/i) || text.match(/order\s+#([A-Z0-9-]{4,19})\b/i);
+  return g && /\d{3}/.test(g[1]) ? g[1].toUpperCase() : '';
 }
 function htmlToText(html) {
   return String(html || '').replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n')
@@ -136,7 +144,7 @@ function extract({ from, subject, date, text, links }) {
 // ---------- Putting it together ----------
 function group(infos) {
   const byKey = new Map();
-  for (const i of infos.sort((a, b) => a.date - b.date)) {
+  for (const i of infos.filter(isRealDelivery).sort((a, b) => a.date - b.date)) {
     const key = i.orderId || i.tracking || `${i.merchant}|${i.item.toLowerCase().slice(0, 40)}`;
     const g = byKey.get(key) || { key, merchant: i.merchant, item: i.item, status: 'ordered', eta: null, carrier: '', tracking: '', url: '', orderId: i.orderId, updated: 0, emails: 0 };
     g.emails++;
@@ -157,4 +165,4 @@ function group(infos) {
   }).sort((a, b) => (a.status === 'delivered') - (b.status === 'delivered') || (a.eta || 9e15) - (b.eta || 9e15));
 }
 
-module.exports = { extract, looksLikeDelivery, htmlToText, group };
+module.exports = { extract, looksLikeDelivery, isRealDelivery, htmlToText, group };
