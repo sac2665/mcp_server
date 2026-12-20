@@ -1,6 +1,6 @@
 // Desk: main process.
 // Owns the window, the global hotkey, native-app launching and popup routing.
-const { app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net } = require('electron');
+const { app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net, systemPreferences } = require('electron');
 const { execFile } = require('child_process');
 const path = require('path');
 
@@ -49,7 +49,7 @@ function switchUserAgentForSignIn(contents) {
 let win = null;
 
 // Keys Desk handles itself even when a web page or terminal has focus.
-const SHORTCUT_KEYS = new Set(['k', 'l', 't', 'w', 'r', '[', ']', '\\', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 's', 'e', 'm', 'o', 'j']);
+const SHORTCUT_KEYS = new Set(['k', 'l', 't', 'w', 'r', '[', ']', '\\', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 's', 'e', 'm', 'o', 'j', '-', '=', '+']);
 
 function forwardShortcuts(contents) {
   contents.on('before-input-event', (event, input) => {
@@ -87,6 +87,7 @@ function createWindow() {
   nativeTheme.themeSource = 'dark';
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
+  followDeskResize();
 }
 
 // Links inside a web app: real popups (OAuth sign-in windows) stay popups,
@@ -109,6 +110,129 @@ ipcMain.handle('desk:launch', (_e, appName) => {
   });
 });
 
+// ---------- Docking Mac apps beside Desk ----------
+// macOS won't let one app hold another app's window, so Desk does the next
+// best thing: it takes one part of the screen and snaps the Mac app's front
+// window into the rest, so the two read as one split. Moving another app's
+// window needs the Accessibility permission (and, once, permission to
+// control System Events).
+const dock = { app: null, ratio: 0.5, prevBounds: null, placing: false };
+
+const DOCK_SCRIPT = `
+on run argv
+  set appName to item 1 of argv
+  set x to (item 2 of argv) as integer
+  set y to (item 3 of argv) as integer
+  set wd to (item 4 of argv) as integer
+  set ht to (item 5 of argv) as integer
+  tell application "System Events"
+    set found to false
+    repeat 75 times
+      try
+        set p to first application process whose name is appName or displayed name is appName
+        if (count of windows of p) > 0 then
+          set found to true
+          exit repeat
+        end if
+      end try
+      delay 0.2
+    end repeat
+    if not found then return "nowindow"
+    delay 0.3
+    set frontmost of p to true
+    set w to window 1 of p
+    try
+      if value of attribute "AXFullScreen" of w is true then
+        set value of attribute "AXFullScreen" of w to false
+        delay 1
+      end if
+    end try
+    set position of w to {x, y}
+    set size of w to {wd, ht}
+    return "ok"
+  end tell
+end run`;
+
+function runAppleScript(script, args) {
+  return new Promise((resolve) => {
+    execFile('osascript', ['-e', script, ...args.map(String)], { timeout: 30000 }, (err, stdout, stderr) => {
+      resolve({ err, out: String(stdout).trim(), errText: String(stderr || err?.message || '') });
+    });
+  });
+}
+
+function dockAreas() {
+  const wa = screen.getDisplayMatching(win.getBounds()).workArea;
+  const deskW = Math.round(Math.min(Math.max(wa.width * dock.ratio, 520), wa.width - 360));
+  return {
+    desk: { x: wa.x, y: wa.y, width: deskW, height: wa.height },
+    app: { x: wa.x + deskW, y: wa.y, width: wa.width - deskW, height: wa.height },
+  };
+}
+
+async function placeDockedApp(appName) {
+  const { desk, app: area } = dockAreas();
+  dock.placing = true;
+  if (win.isFullScreen()) {
+    await new Promise((r) => { win.once('leave-full-screen', () => setTimeout(r, 300)); win.setFullScreen(false); });
+  }
+  win.setBounds(desk, true);
+  const r = await runAppleScript(DOCK_SCRIPT, [appName, area.x, area.y, area.width, area.height]);
+  setTimeout(() => { dock.placing = false; }, 600);
+  if (r.out === 'ok') return { ok: true };
+  if (r.out === 'nowindow') return { ok: false, error: `${appName} opened but showed no window to dock` };
+  if (/-1743|not authori[sz]ed to send apple events/i.test(r.errText)) return { ok: false, needsPermission: 'automation' };
+  if (/-1719|-25211|assistive access/i.test(r.errText)) return { ok: false, needsPermission: 'accessibility' };
+  return { ok: false, error: r.errText.split('\n')[0] || 'Could not move the window' };
+}
+
+ipcMain.handle('desk:dock', async (_e, appName, ratio) => {
+  if (process.platform !== 'darwin') return { ok: false, error: 'Docking needs macOS' };
+  if (typeof ratio === 'number') dock.ratio = Math.min(0.8, Math.max(0.25, ratio));
+  // Ask macOS for the permission up front. The first time, macOS shows its own prompt.
+  if (!systemPreferences.isTrustedAccessibilityClient(false)) {
+    systemPreferences.isTrustedAccessibilityClient(true);
+    await new Promise((r) => execFile('open', ['-a', appName], () => r()));
+    return { ok: false, needsPermission: 'accessibility', launched: true };
+  }
+  const launched = await new Promise((r) => execFile('open', ['-a', appName], (err) => r(!err)));
+  if (!launched) return { ok: false, error: `Couldn't find ${appName}` };
+  if (!dock.app) dock.prevBounds = win.getBounds();
+  dock.app = appName;
+  const res = await placeDockedApp(appName);
+  if (!res.ok) { dock.app = null; restoreDesk(); }
+  return res;
+});
+
+function restoreDesk() {
+  if (!dock.prevBounds) return;
+  dock.placing = true;
+  win.setBounds(dock.prevBounds, true);
+  dock.prevBounds = null;
+  setTimeout(() => { dock.placing = false; }, 600);
+}
+ipcMain.handle('desk:undock', () => { dock.app = null; restoreDesk(); return { ok: true }; });
+ipcMain.handle('desk:dock-ratio', async (_e, ratio) => {
+  dock.ratio = Math.min(0.8, Math.max(0.25, ratio));
+  return dock.app ? placeDockedApp(dock.app) : { ok: true };
+});
+ipcMain.handle('desk:open-permission-settings', (_e, which) => {
+  const pane = which === 'automation' ? 'Privacy_Automation' : 'Privacy_Accessibility';
+  shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${pane}`);
+});
+
+// Drag Desk's edge while an app is docked and the app follows when you let go.
+function followDeskResize() {
+  win.on('resized', async () => {
+    if (!dock.app || dock.placing) return;
+    const wa = screen.getDisplayMatching(win.getBounds()).workArea;
+    const b = win.getBounds();
+    dock.ratio = Math.min(0.8, Math.max(0.25, (b.x + b.width - wa.x) / wa.width));
+    win.webContents.send('desk:dock-ratio', dock.ratio);
+    await placeDockedApp(dock.app);
+  });
+}
+
 ipcMain.handle('desk:open-external', (_e, url) => {
   if (/^https?:\/\//.test(url)) shell.openExternal(url);
 });
@@ -122,10 +246,16 @@ function otherDisplay(of = win) {
 }
 
 // Moves the whole Desk window to the other screen and back.
-ipcMain.handle('desk:swap-display', () => {
+ipcMain.handle('desk:swap-display', async () => {
   const d = otherDisplay();
   if (!d) return { ok: false, error: 'Only one screen connected' };
-  win.setBounds(d.workArea, true);
+  if (dock.app) {
+    dock.prevBounds = d.workArea;
+    win.setBounds(d.workArea, true);
+    await placeDockedApp(dock.app);
+  } else {
+    win.setBounds(d.workArea, true);
+  }
   return { ok: true };
 });
 

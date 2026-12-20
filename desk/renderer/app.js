@@ -15,11 +15,12 @@ const DEFAULT_APPS = [
   { id: 'grok', name: 'Grok Bot', kind: 'native', native: 'Grok Bot', space: 'AI', color: '#f08a1c' },
   // Three Outlook accounts. Each has its own "profile", so each keeps its own login.
   // Right-click > Edit to rename them (e.g. "Work", "Consulting", "Personal").
-  { id: 'mail1', name: 'Mail 1', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail1', space: 'Mail', color: '#4f8cf0' },
-  { id: 'mail2', name: 'Mail 2', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail2', space: 'Mail', color: '#e0567a' },
-  { id: 'mail3', name: 'Mail 3', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail3', space: 'Mail', color: '#3fae6a' },
+  { id: 'mail1', name: 'Mail 1', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail1', zoom: 0.85, space: 'Mail', color: '#4f8cf0' },
+  { id: 'mail2', name: 'Mail 2', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail2', zoom: 0.85, space: 'Mail', color: '#e0567a' },
+  { id: 'mail3', name: 'Mail 3', kind: 'web', url: 'https://outlook.office.com/mail/', profile: 'mail3', zoom: 0.85, space: 'Mail', color: '#3fae6a' },
   { id: 'calendar', name: 'Calendar', kind: 'calendar', space: 'Mail', color: '#0f6cbd' },
   { id: 'whatsapp', name: 'WhatsApp', kind: 'web', url: 'https://web.whatsapp.com/', space: 'Chat', color: '#25d366' },
+  { id: 'linkedin', name: 'LinkedIn', kind: 'web', url: 'https://www.linkedin.com/feed/', space: 'Chat', color: '#0a66c2' },
   { id: 'drive', name: 'Drive', kind: 'web', url: 'https://drive.google.com/', space: 'Work', color: '#e2a300' },
   { id: 'powerpoint', name: 'PowerPoint', kind: 'native', native: 'Microsoft PowerPoint', url: 'https://www.office.com/launch/powerpoint', space: 'Work', color: '#c43e1c' },
   { id: 'excel', name: 'Excel', kind: 'native', native: 'Microsoft Excel', url: 'https://www.office.com/launch/excel', space: 'Work', color: '#107c41' },
@@ -39,6 +40,11 @@ const saved = JSON.parse(localStorage.getItem(STORE) || 'null') || {};
 // Default apps added in later versions appear for people with saved settings too,
 // unless they removed them on purpose.
 const removedDefaults = new Set(saved.removedDefaults || []);
+// One-off: mail apps saved before zoom existed start at the smaller default too.
+if (saved.apps && !saved.mailZoomSet) {
+  saved.apps.forEach((a) => { if (/^mail[123]$/.test(a.id) && a.zoom == null) a.zoom = 0.85; });
+  saved.mailZoomSet = true;
+}
 if (saved.apps) {
   // Earlier versions had Grok's website here; swap it for the Grok Bot app unless it was customised.
   const oldGrok = saved.apps.find((a) => a.id === 'grok' && a.kind === 'web' && /^https:\/\/grok\.com\/?$/.test(a.url || ''));
@@ -54,13 +60,15 @@ const S = {
   focus: 0,
   mru: [],
   compact: !!saved.compact,
+  docked: null,                       // Mac app currently snapped beside Desk
+  dockRatio: saved.dockRatio || 0.5,  // share of the screen Desk keeps while docked
 };
 S.panes = (saved.panes || []).filter((id) => find(id) && find(id).kind !== 'native');
 const views = new Map();   // id -> { el, title, badge, favicon, url, loading, term, fit, exited }
 
 function persist() {
   localStorage.setItem(STORE, JSON.stringify({
-    apps: S.apps, tabs: S.tabs.filter((t) => t.kind === 'web'), compact: S.compact, removedDefaults: [...removedDefaults],
+    apps: S.apps, tabs: S.tabs.filter((t) => t.kind === 'web'), compact: S.compact, removedDefaults: [...removedDefaults], dockRatio: S.dockRatio, mailZoomSet: true,
     panes: S.panes.filter((id) => find(id)?.kind === 'web' || id === 'terminal' || id === 'calendar'),
   }));
 }
@@ -95,10 +103,12 @@ function renderNav() {
   const row = (item) => {
     const v = views.get(item.id);
     const n = order.indexOf(item) + 1;
-    const cls = ['item', item.id === active && 'active', S.panes.length > 1 && S.panes.includes(item.id) && 'in-split'].filter(Boolean).join(' ');
+    const docked = S.docked === item.id;
+    const cls = ['item', item.id === active && 'active', ((S.panes.length > 1 && S.panes.includes(item.id)) || docked) && 'in-split', docked && 'docked'].filter(Boolean).join(' ');
     const meta = [
       v?.badge ? `<span class="badge">${esc(v.badge)}</span>` : '',
-      item.kind === 'native' ? '<span class="ext">↗</span>' : '',
+      docked ? '<span class="undock" data-undock="1" title="Undock: Desk goes back to full size">Undock</span>'
+        : item.kind === 'native' ? '<span class="ext">↗</span>' : '',
       v && !v.badge && item.kind !== 'native' && !S.panes.includes(item.id) ? '<span class="dot" title="Running"></span>' : '',
       S.tabs.includes(item) ? `<span class="close" data-close="${item.id}" title="Close">×</span>` : '',
       n <= 9 ? `<span class="num">⌘${n}</span>` : '',
@@ -111,6 +121,7 @@ function renderNav() {
 }
 
 $('#nav').addEventListener('click', (e) => {
+  if (e.target.closest('[data-undock]')) { e.stopPropagation(); undockApp(); return; }
   const close = e.target.closest('[data-close]');
   if (close) { e.stopPropagation(); closeTab(close.dataset.close); return; }
   const btn = e.target.closest('.item');
@@ -143,6 +154,7 @@ function ensureView(item) {
   wv.setAttribute('src', item.url);
   wv.addEventListener('did-start-loading', () => { v.loading = true; paintPanes(); });
   wv.addEventListener('did-stop-loading', () => { v.loading = false; paintPanes(); });
+  wv.addEventListener('dom-ready', () => { if (item.zoom) wv.setZoomFactor(item.zoom); });
   wv.addEventListener('page-title-updated', (e) => {
     v.title = e.title;
     const m = e.title.match(/\((\d[\d,]*)\)/);       // "Inbox (12)" style unread counts
@@ -368,11 +380,64 @@ function openUrl(url, opts, profile) {
   show(tab.id, opts);
 }
 
-async function launchNative(item) {
-  toast(`Opening ${item.name}…`);
-  if (DEMO) return;
-  const r = await window.desk.launch(item.native);
-  if (!r.ok) toast(item.url ? `Couldn't find ${item.native}. Right-click for the web version.` : `Couldn't open ${item.native}`);
+// Mac apps open docked: Desk takes the left of the screen, the app snaps into the right.
+async function launchNative(item, { dock = true } = {}) {
+  const canDock = DEMO || window.desk.platform === 'darwin';
+  if (!dock || !canDock) {
+    toast(`Opening ${item.name}…`);
+    if (DEMO) return;
+    const r = await window.desk.launch(item.native);
+    if (!r.ok) toast(item.url ? `Couldn't find ${item.native}. Right-click for the web version.` : `Couldn't open ${item.native}`);
+    return;
+  }
+  if (DEMO) { S.docked = item.id; renderNav(); toast(`${item.name} docked beside Desk`); return; }
+  toast(`Opening ${item.name} beside Desk…`);
+  const r = await window.desk.dock(item.native, S.dockRatio);
+  if (r.ok) {
+    S.docked = item.id; renderNav();
+    toast(`${item.name} docked. Drag Desk's right edge to resize both`);
+    return;
+  }
+  S.docked = null; renderNav();
+  if (r.needsPermission) return permissionHelp(r.needsPermission, item);
+  toast(r.error || `Couldn't dock ${item.name}`);
+}
+async function undockApp() {
+  const item = find(S.docked);
+  S.docked = null; renderNav();
+  if (!DEMO) await window.desk.undock();
+  if (item) toast(`${item.name} undocked`);
+}
+async function nudgeDock(delta) {
+  S.dockRatio = Math.min(0.8, Math.max(0.25, S.dockRatio + delta));
+  persist();
+  if (!DEMO) await window.desk.setDockRatio(S.dockRatio);
+}
+
+function permissionHelp(which, item) {
+  let ov = document.getElementById('perm');
+  if (!ov) {
+    ov = document.createElement('div'); ov.id = 'perm'; ov.className = 'overlay';
+    document.body.appendChild(ov);
+    ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.hidden = true; });
+  }
+  const body = which === 'automation'
+    ? `<p>macOS needs to let Desk move windows for you. This is a one-off.</p>
+       <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Automation).</li>
+       <li>Find Desk (it may show as <b>Electron</b> or <b>Terminal</b> while you run it with npm start) and switch on <b>System Events</b>.</li>
+       <li>Click ${esc(item.name)} in Desk again.</li></ol>`
+    : `<p>To snap ${esc(item.name)} beside Desk, macOS needs you to allow Desk to move windows. This is a one-off. ${esc(item.name)} has opened anyway.</p>
+       <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Accessibility).</li>
+       <li>Switch on Desk. While you run it with npm start, macOS may list it as <b>Electron</b> or <b>Terminal</b>. If it isn't listed, click <b>+</b> and add it.</li>
+       <li>Quit Desk with ⌘Q, start it again, and click ${esc(item.name)}.</li></ol>`;
+  ov.innerHTML = `<div class="modal perm"><h2>One permission needed</h2>${body}
+    <div class="modal-actions"><button class="ghost" data-p="close">Not now</button><button class="primary" data-p="open">Open Settings</button></div></div>`;
+  ov.hidden = false;
+  ov.onclick = (e) => {
+    const a = e.target.closest('[data-p]')?.dataset.p;
+    if (a === 'open') window.desk?.openPermissionSettings(which);
+    if (a) ov.hidden = true;
+  };
 }
 function openExternal(url) { if (DEMO) window.open(url, '_blank'); else window.desk.openExternal(url); }
 
@@ -412,6 +477,24 @@ async function swapDisplay() {
   if (DEMO) return toast('Moved Desk to the other screen');
   const r = await window.desk.swapDisplay();
   if (!r.ok) toast(r.error);
+}
+
+// Text size per app: ⌘− and ⌘= on the focused pane, remembered for next time.
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+function setZoom(item, z) {
+  item.zoom = z === 1 ? undefined : z;
+  const el = views.get(item.id)?.el;
+  if (el?.tagName === 'WEBVIEW') el.setZoomFactor(z);
+  else if (el && DEMO) el.style.zoom = z;
+  persist();
+  toast(`${item.name}: text ${Math.round(z * 100)}%`);
+}
+function zoomFocused(dir) {
+  const item = find(S.panes[S.focus]);
+  if (!item || item.kind !== 'web') return toast('Open a web app first, then ⌘− or ⌘= to change its text size');
+  const cur = item.zoom || 1;
+  const next = dir > 0 ? ZOOM_STEPS.find((z) => z > cur + 0.001) : [...ZOOM_STEPS].reverse().find((z) => z < cur - 0.001);
+  if (next) setZoom(item, next);
 }
 
 function goHome() { S.panes = []; S.focus = 0; persist(); renderNav(); layout(); }
@@ -526,6 +609,14 @@ function renderPalette() {
     { name: 'New terminal', key: '⌘E', run: (sh) => newTerminal({ split: split || sh }) },
     ...(split ? [] : [
       { name: S.panes.length > 1 ? 'Close split' : 'Split view', key: '⌘\\', run: () => toggleSplit() },
+      ...(S.docked ? [
+        { name: `Undock ${find(S.docked)?.name}`, run: undockApp },
+        { name: `Make ${find(S.docked)?.name} wider`, run: () => nudgeDock(-0.1) },
+        { name: `Make ${find(S.docked)?.name} narrower`, run: () => nudgeDock(0.1) },
+      ] : []),
+      { name: 'Smaller text in this app', key: '⌘−', run: () => zoomFocused(-1) },
+      { name: 'Larger text in this app', key: '⌘=', run: () => zoomFocused(1) },
+      { name: 'Reset text size in this app', run: () => { const it = find(S.panes[S.focus]); if (it?.kind === 'web') setZoom(it, 1); } },
       { name: 'Send this pane to the other screen', key: '⌘⇧O', run: () => popout() },
       { name: 'Move Desk to the other screen', key: '⌘⇧M', run: swapDisplay },
       { name: 'Add an app…', run: () => openModal() },
@@ -573,7 +664,9 @@ function itemMenu(item, x, y) {
   const isTab = S.tabs.includes(item), loaded = views.has(item.id);
   const entries = [];
   if (item.kind === 'native') {
-    entries.push(['Open ' + item.name, () => launchNative(item)]);
+    entries.push([S.docked === item.id ? 'Re-snap beside Desk' : 'Open beside Desk', () => launchNative(item)]);
+    entries.push(['Open without docking', () => launchNative(item, { dock: false })]);
+    if (S.docked === item.id) entries.push(['Undock', undockApp]);
     if (item.url) entries.push(['Open web version here', () => openUrl(item.url)]);
   } else {
     entries.push(['Open', () => show(item.id)], ['Open in split', () => show(item.id, { split: true })]);
@@ -711,6 +804,7 @@ function shortcut({ key, meta, ctrl, shift }) {
     return true;
   }
   if (key === 'r') { wv?.reload(); return true; }
+  if (key === '-' || key === '=' || key === '+') { zoomFocused(key === '-' ? -1 : 1); return true; }
   if (key === '[') { if (wv?.canGoBack()) wv.goBack(); return true; }
   if (key === ']') { if (wv?.canGoForward()) wv.goForward(); return true; }
   return false;
@@ -746,6 +840,7 @@ if (window.desk) {
     }
     openUrl(url, { split: false }, profile);
   });
+  window.desk.onDockRatio?.((r) => { S.dockRatio = r; persist(); });
   window.desk.onShortcut((k) => { if (!$('#palette').hidden && k.key === 'k') closePalette(); else shortcut(k); });
   window.desk.onSummoned(() => focusView());
 }

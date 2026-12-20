@@ -1,6 +1,6 @@
 # Desk
 
-One window for the things you flick between all day: Claude, ChatGPT, Grok Bot, WhatsApp, three Outlook mailboxes, one calendar covering all of them, a to-do list, your terminals, and launch buttons for PowerPoint, Excel and Chrome.
+One window for the things you flick between all day: Claude, ChatGPT, Grok Bot, WhatsApp, LinkedIn, three Outlook mailboxes, one calendar covering all of them, a to-do list, your terminals, and launch buttons for PowerPoint, Excel and Chrome.
 
 Every web app stays loaded in the background, so switching is instant and you never lose your place. Logins are saved between restarts.
 
@@ -33,6 +33,7 @@ To make a proper `Desk.app` you can keep in the Dock: `npm run build`, then open
 | ⌘E | New terminal (⌘⇧E opens it in a split) |
 | ⌘⇧O | Send the current page to your other screen |
 | ⌘⇧M | Move the whole Desk window to your other screen |
+| ⌘− / ⌘= | Smaller or larger text in the current app (remembered per app) |
 | ⌘W | Close the pane or tab |
 | ⌘R, ⌘[, ⌘] | Reload, back, forward |
 | ⌘0 | Home |
@@ -73,7 +74,8 @@ WhatsApp sits in the sidebar under Chat. The first time you open it, scan the QR
 - **Ask all.** Type a question on the Home screen (or ⌘K, then pick "Ask all") and Desk opens Claude and ChatGPT side by side with the question filled in. Grok Bot is a Mac app, so Desk copies the question and opens Grok Bot: press ⌘V to paste it. The Claude and ChatGPT part works through each site's `?q=` link, so if one of them changes that, the app still opens but you'll paste the question yourself.
 - **Terminals** are your normal login shell (zsh with your usual config), not a lookalike. Open as many as you want, put one next to Claude in a split, and Desk shows the running command as the tab name. Shells don't survive quitting Desk.
 - **Two screens.** With an iPad as a Sidecar display, ⌘⇧O pops the current page out full-size onto the other screen, still signed in. ⌘⇧M moves Desk itself across. ⌥ Space summons Desk on whichever screen it's on.
-- **PowerPoint and Excel** open as real Mac apps. Right-click them for "Open web version here" if you'd rather work in Office online inside Desk.
+- **Mac apps dock beside Desk.** Click Grok Bot, PowerPoint, Excel or Chrome and Desk moves to the left of the screen while the app snaps into the right, so they work as one split. Drag Desk's right edge and the app follows when you let go. Click **Undock** next to it in the sidebar to put Desk back to full size. Right-click for "Open without docking". The first time, macOS asks you to allow Desk under Privacy & Security > Accessibility (while you run it with npm start it may be listed as Electron or Terminal). Quit and restart Desk after switching it on.
+- **PowerPoint and Excel web versions:** right-click either and choose "Open web version here" to work in Office online inside a Desk pane.
 - **Links that open new windows** become tabs under "Open" in the sidebar. Right-click one to pin it. Sign-in popups (Google, Microsoft) still open as popups.
 - **Unread counts** show as badges when a site puts the count in its page title. Outlook doesn't, so the mail items won't show badges yet.
 - **Memory.** Each loaded app is a Chrome tab's worth of memory. Right-click an app and choose "Unload" to free it.
