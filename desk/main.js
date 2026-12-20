@@ -7,6 +7,46 @@ const path = require('path');
 // Sites like Google refuse sign-in from browsers that announce themselves as
 // Electron, so present a plain Chrome user agent.
 app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|Desk|desk)\/\S+/g, '');
+const CHROME_UA = app.userAgentFallback;
+
+// Google's sign-in page goes further and blocks anything that looks like an
+// embedded Chrome ("This browser or app may not be secure"). It accepts
+// Firefox, so on accounts.google.com only, Desk presents itself as Firefox:
+// in the request headers, in navigator.userAgent, and by hiding the
+// Chrome-only navigator.userAgentData. Every other site still sees Chrome.
+const FIREFOX_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0';
+const SIGN_IN_HOSTS = new Set(['accounts.google.com']);
+function isSignInPage(url) {
+  try { return SIGN_IN_HOSTS.has(new URL(url).hostname); } catch { return false; }
+}
+
+app.on('session-created', (ses) => {
+  ses.webRequest.onBeforeSendHeaders((details, done) => {
+    const headers = details.requestHeaders;
+    if (!isSignInPage(details.url)) {
+      // Leaving the sign-in page: the next page must be Chrome again straight away.
+      if (details.resourceType === 'mainFrame' && /Firefox/.test(headers['User-Agent'] || '')) {
+        headers['User-Agent'] = CHROME_UA;
+        return done({ requestHeaders: headers });
+      }
+      return done({});
+    }
+    headers['User-Agent'] = FIREFOX_UA;
+    for (const name of Object.keys(headers)) if (/^sec-ch-ua/i.test(name)) delete headers[name];
+    done({ requestHeaders: headers });
+  });
+  ses.setPreloads([...ses.getPreloads(), path.join(__dirname, 'signin-preload.js')]);
+});
+
+function switchUserAgentForSignIn(contents) {
+  contents.on('did-start-navigation', (e, legacyUrl, _inPlace, legacyIsMain) => {
+    const url = e?.url ?? legacyUrl;
+    const isMain = e?.isMainFrame ?? legacyIsMain;
+    if (!isMain || !/^https?:/.test(url || '')) return;
+    const ua = isSignInPage(url) ? FIREFOX_UA : CHROME_UA;
+    if (contents.getUserAgent() !== ua) contents.setUserAgent(ua);
+  });
+}
 
 let win = null;
 
@@ -54,6 +94,7 @@ function createWindow() {
 // Links inside a web app: real popups (OAuth sign-in windows) stay popups,
 // everything else opens as a new tab inside Desk.
 app.on('web-contents-created', (_e, contents) => {
+  switchUserAgentForSignIn(contents);      // web apps and their sign-in popups
   if (contents.getType() !== 'webview') return;
   forwardShortcuts(contents);
   contents.setWindowOpenHandler(({ url, disposition }) => {
