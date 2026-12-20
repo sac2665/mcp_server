@@ -181,7 +181,7 @@ function whenText(it) {
 function paintDeliveries() {
   const el = document.getElementById('deliveries');
   if (!el) return;
-  const head = `<div class="hc-head"><h4>Deliveries</h4><button class="hc-link" data-dl="refresh" title="Check again">↻</button></div>`;
+  const head = `<div class="hc-head"><h4>Deliveries</h4><span><button class="hc-link" data-dl="connect" title="Email accounts">+ Account</button><button class="hc-link" data-dl="refresh" title="Check again">↻</button></span></div>`;
   if (DL.state === 'notconnected') {
     el.innerHTML = `${head}<p class="hc-note">Connect your Gmail and Microsoft 365 accounts and Desk reads order and shipping emails straight from them. Nothing is downloaded to your Mac.</p>
       <button class="primary hc-btn" data-dl="connect">Connect email</button>`;
