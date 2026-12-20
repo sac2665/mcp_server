@@ -17,11 +17,14 @@ function srcHTML(t, attr) {
     : `<span class="todo-src">from ${tEsc(label)}</span>`;
 }
 
+// Outlook links open in the Desk mail app that's signed in to that account.
+function openSource(src) { openUrl(src.url, {}, src.profile || undefined); }
+
 function addTodo(text, { top = false, source = null } = {}) {
   text = text.trim();
   if (!text) return;
   const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text, done: false, created: Date.now() };
-  if (source && (source.url || source.title)) t.source = { url: source.url || '', title: (source.title || '').slice(0, 80) };
+  if (source && (source.url || source.title)) t.source = { url: source.url || '', title: (source.title || '').slice(0, 80), ...(source.profile ? { profile: source.profile } : {}) };
   top ? TODO.items.unshift(t) : TODO.items.push(t);
   saveTodos(); paintTodos();
 }
@@ -33,6 +36,7 @@ drawer.className = 'todo';
 drawer.innerHTML = `
   <div class="todo-head"><h3>To-do</h3><span class="todo-sub"></span><button class="pbtn" data-t="close" title="Close (⌘J)">×</button></div>
   <form class="todo-add"><input placeholder="Add a to-do and press Enter" autocomplete="off" spellcheck="true"></form>
+  <div class="todo-suggest" id="todo-suggest"></div>
   <div class="todo-list"></div>
   <div class="todo-foot"></div>`;
 document.body.appendChild(drawer);
@@ -75,7 +79,7 @@ drawer.addEventListener('click', (e) => {
   const id = e.target.closest('.todo-row')?.dataset.id;
   const t = TODO.items.find((x) => x.id === id);
   if (act === 'close') toggleTodo(false);
-  if (act === 'src' && t?.source?.url) openUrl(t.source.url);
+  if (act === 'src' && t?.source?.url) openSource(t.source);
   if (act === 'check' && t) {
     t.done = !t.done; t.doneAt = t.done ? Date.now() : undefined;
     const row = e.target.closest('.todo-row');
@@ -149,7 +153,7 @@ document.addEventListener('click', (e) => {
   if (act === 'open') toggleTodo(true);
   if (act === 'src') {
     const t = TODO.items.find((x) => x.id === e.target.closest('.ht-row')?.dataset.id);
-    if (t?.source?.url) openUrl(t.source.url);
+    if (t?.source?.url) openSource(t.source);
   }
   if (act === 'check') {
     const t = TODO.items.find((x) => x.id === e.target.closest('.ht-row').dataset.id);

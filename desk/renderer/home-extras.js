@@ -157,13 +157,12 @@ const DL_STORE = 'desk.deliveries.v1';
 const DL = Object.assign({ hidden: [], items: null, state: 'loading', error: '' }, JSON.parse(localStorage.getItem(DL_STORE) || '{}'));
 const dlSave = () => localStorage.setItem(DL_STORE, JSON.stringify({ hidden: DL.hidden.slice(-200) }));
 
-async function refreshDeliveries() {
-  if (DEMO) { DL.items = demoDeliveries(); DL.state = 'ok'; paintDeliveries(); return; }
-  try {
-    const r = await window.desk.deliveries();
-    if (r.ok) { DL.items = r.items; DL.state = 'ok'; }
-    else { DL.state = r.notConnected ? 'notconnected' : r.needsPermission ? 'permission' : r.noMail ? 'nomail' : 'error'; DL.error = r.error || ''; }
-  } catch (e) { DL.state = 'error'; DL.error = e.message; }
+// Filled in by email-ui.js from the connected email accounts.
+function setDeliveries(st) {
+  if (DEMO) { DL.items = demoDeliveries(); DL.state = 'ok'; }
+  else if (!st.accounts.length) DL.state = 'notconnected';
+  else if (!st.lastRun) DL.state = 'loading';
+  else { DL.items = st.deliveries; DL.state = 'ok'; DL.error = st.accounts.filter((x) => x.error).map((x) => `${x.email}: ${x.error}`).join(' · '); }
   paintDeliveries();
 }
 
@@ -184,20 +183,12 @@ function paintDeliveries() {
   if (!el) return;
   const head = `<div class="hc-head"><h4>Deliveries</h4><button class="hc-link" data-dl="refresh" title="Check again">↻</button></div>`;
   if (DL.state === 'notconnected') {
-    el.innerHTML = `${head}<p class="hc-note">Not connected yet. Desk will read order and shipping emails straight from your email accounts, without Apple Mail.</p>`;
+    el.innerHTML = `${head}<p class="hc-note">Connect your Gmail and Microsoft 365 accounts and Desk reads order and shipping emails straight from them. Nothing is downloaded to your Mac.</p>
+      <button class="primary hc-btn" data-dl="connect">Connect email</button>`;
     return;
   }
-  if (DL.state === 'permission') {
-    el.innerHTML = `${head}<p class="hc-note">Desk finds your deliveries in the order and shipping emails on this Mac. macOS needs to let it read them.</p>
-      <button class="primary hc-btn" data-dl="perm">Allow Desk to read Mail</button>`;
-    return;
-  }
-  if (DL.state === 'nomail') {
-    el.innerHTML = `${head}<p class="hc-note">Add your email accounts to Apple's Mail app (Mail, then Settings, Accounts). Desk reads the order and shipping emails it downloads. Nothing leaves your Mac.</p>
-      <button class="primary hc-btn" data-dl="mail">Open Mail</button>`;
-    return;
-  }
-  if (DL.state !== 'ok') { el.innerHTML = `${head}<p class="hc-note">${DL.state === 'error' ? esc(DL.error || "Couldn't check") : 'Checking your emails…'}</p>`; return; }
+  if (DL.state !== 'ok') { el.innerHTML = `${head}<p class="hc-note">Checking your emails…</p>`; return; }
+  const warn = DL.error ? `<p class="hc-note dl-warn" data-dl="connect" title="${esc(DL.error)}">⚠ Couldn't check one account. Click to fix.</p>` : '';
   const items = DL.items.filter((i) => !DL.hidden.includes(i.key));
   el.innerHTML = head + (items.length ? `<ul class="dl-list">${items.slice(0, 6).map((i) => `
       <li class="dl s-${i.status}" data-key="${esc(i.key)}" ${i.url ? `data-url="${esc(i.url)}" title="Track it"` : ''}>
@@ -205,13 +196,12 @@ function paintDeliveries() {
         <span class="dl-text"><b>${esc(i.item)}</b><span>${esc(whenText(i))}${i.merchant && !i.item.includes(i.merchant) ? ` · ${esc(i.merchant)}` : ''}${i.carrier && i.carrier !== i.merchant ? ` · ${esc(i.carrier)}` : ''}</span></span>
         <button class="dl-hide" title="Hide">×</button>
       </li>`).join('')}</ul>${items.length > 6 ? `<p class="hc-note">and ${items.length - 6} more</p>` : ''}`
-    : '<p class="hc-note">Nothing on its way.</p>');
+    : '<p class="hc-note">Nothing on its way.</p>') + warn;
 }
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-dl]')?.dataset.dl;
-  if (a === 'refresh') { DL.state = 'loading'; paintDeliveries(); refreshDeliveries(); }
-  if (a === 'perm') permissionHelp('fulldisk', { name: 'Mail' });
-  if (a === 'mail') window.desk?.launch('Mail');
+  if (a === 'refresh') checkEmailNow();
+  if (a === 'connect') openEmailSettings();
   const row = e.target.closest('.dl');
   if (!row) return;
   if (e.target.closest('.dl-hide')) { DL.hidden.push(row.dataset.key); dlSave(); paintDeliveries(); return; }
@@ -241,6 +231,4 @@ function demoDeliveries() {
 
 paintWeather(); paintDeliveries();
 refreshWeather();
-setTimeout(refreshDeliveries, 2500);
 setInterval(refreshWeather, 15 * 60e3);
-setInterval(refreshDeliveries, 10 * 60e3);

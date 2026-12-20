@@ -649,3 +649,55 @@ kbd { background: #222; border-color: #2c2c2c; border-radius: 6px; }
 .todo-src { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; align-self: flex-start; }
 a.todo-src { cursor: pointer; }
 a.todo-src:hover { color: var(--accent); }
+
+/* ---------- To-do suggestions from email ---------- */
+.todo-suggest { padding: 0 14px; }
+.todo-suggest:empty { display: none; }
+.sg-setup { margin: 2px 0 8px; color: var(--accent); }
+.sg-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin: 4px 0 6px; }
+.sg-head > span:first-child { font-weight: 600; flex: 1; }
+.sg-status { color: var(--faint); font-size: 11.5px; }
+.sg-list { display: grid; gap: 6px; margin-bottom: 10px; }
+.sg-row { display: flex; gap: 8px; align-items: center; padding: 8px 8px 8px 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px dashed rgba(255,255,255,.12); }
+.sg-row:hover { background: rgba(255,255,255,.07); }
+.sg-body { flex: 1; min-width: 0; }
+.sg-task { font-size: 13.5px; color: var(--text); line-height: 1.35; }
+.sg-from { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.sg-due { margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius: 8px; background: rgba(255,255,255,.08); color: var(--muted); white-space: nowrap; }
+.sg-due.hi { background: rgba(255,140,60,.18); color: #ffb27a; }
+.sg-acts { display: flex; gap: 2px; opacity: .55; }
+.sg-row:hover .sg-acts { opacity: 1; }
+.sg-btn { width: 26px; height: 26px; border-radius: 13px; color: var(--muted); font-size: 14px; display: grid; place-items: center; }
+.sg-btn:hover { background: rgba(255,255,255,.1); color: var(--text); }
+.sg-btn.add { color: var(--accent); font-size: 17px; }
+.sg-none { font-size: 12.5px; color: var(--faint); margin-bottom: 10px; }
+.sg-warn { font-size: 12px; color: #ffb27a; margin-bottom: 8px; cursor: pointer; }
+.home-suggest { background: var(--panel); border-radius: 20px; padding: 12px 16px 6px; margin-bottom: 14px; text-align: left; }
+.home-suggest[hidden] { display: none; }
+.dl-warn { color: #ffb27a; cursor: pointer; margin-top: auto; }
+
+/* ---------- Email accounts settings ---------- */
+.modal.em-modal { width: 540px; max-height: 86vh; overflow: auto; display: grid; gap: 12px; }
+.em-modal h2 { margin: 0; }
+.em-lead, .em-sec p, .em-sec ol { margin: 0; color: var(--muted); line-height: 1.5; font-size: 13px; }
+.em-sec ol { padding-left: 20px; display: grid; gap: 4px; }
+.em-sec code { font-size: 11.5px; background: rgba(255,255,255,.07); padding: 1px 5px; border-radius: 5px; word-break: break-all; color: var(--text); }
+.em-sec a { color: var(--accent); cursor: pointer; }
+.em-sec b { color: var(--text); }
+.em-note { margin: 0; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.06); font-size: 13px; }
+.em-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.em-acct { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.04); }
+.em-type { font-size: 11px; padding: 2px 8px; border-radius: 8px; background: rgba(255,255,255,.08); color: var(--muted); }
+.em-addr { flex: 1; display: grid; font-size: 13px; }
+.em-addr small { color: var(--faint); font-size: 11.5px; }
+.em-err, .em-addr small.em-err { color: #ff9a7a; }
+.em-empty { color: var(--faint); font-size: 13px; }
+.em-sec { border-top: 1px solid rgba(255,255,255,.07); padding-top: 10px; display: grid; gap: 8px; }
+.em-sec[open] { gap: 10px; }
+.em-sec summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.em-sec > *:not(summary) { margin-left: 2px; }
+.em-sec .primary, .em-sec .ghost { justify-self: start; }
+.em-field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.em-field input, .em-field select { height: 34px; border-radius: 10px; padding: 0 10px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: var(--text); font: inherit; font-size: 13px; }
+.em-check { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text); }
+.em-small { font-size: 12px !important; color: var(--faint) !important; }

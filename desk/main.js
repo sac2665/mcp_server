@@ -306,14 +306,17 @@ ipcMain.handle('codes:start', async () => {
 });
 ipcMain.handle('codes:stop', () => { clearInterval(codes.timer); codes.timer = null; return { ok: true }; });
 
-// ---------- Deliveries (from emails in Apple Mail) ----------
-const { listDeliveries } = require('./deliveries');
-ipcMain.handle('desk:deliveries', async () => {
-  // Apple Mail is no longer used (it stores every email locally). Deliveries
-  // wait for a direct email connection; DESK_MAIL_ROOT keeps the parser testable.
-  if (!process.env.DESK_MAIL_ROOT) return { ok: false, notConnected: true };
-  return listDeliveries();
-});
+// ---------- Email: deliveries and to-do suggestions ----------
+// Reads mail straight from your accounts (no Apple Mail). See email.js.
+const email = require('./email');
+const wrap = (fn) => async (_e, arg) => { try { return { ok: true, value: await fn(arg) }; } catch (e) { return { ok: false, error: e.message || String(e) }; } };
+ipcMain.handle('email:state', () => email.publicState());
+ipcMain.handle('email:settings', wrap((p) => email.setSettings(p)));
+ipcMain.handle('email:add-microsoft', wrap((p) => email.addMicrosoft(p)));
+ipcMain.handle('email:add-gmail', wrap((p) => email.addGmail(p)));
+ipcMain.handle('email:remove', wrap((id) => email.removeAccount(id)));
+ipcMain.handle('email:run', wrap(() => email.run()));
+ipcMain.handle('email:mark', wrap(({ id, state }) => email.markSuggestion(id, state)));
 
 // ---------- Docking Mac apps beside Desk ----------
 // macOS won't let one app hold another app's window, so Desk does the next
@@ -575,6 +578,7 @@ app.whenReady().then(() => {
   // Option+Space brings Desk forward from anywhere, or hides it again.
   globalShortcut.register('Alt+Space', toggleWindow);
   globalShortcut.register('Alt+Command+J', addSelectionAnywhere);
+  email.start({ onState: (st) => { if (win && !win.isDestroyed()) win.webContents.send('email:state', st); }, getWindow: () => win });
   app.on('activate', () => {
     if (!win || win.isDestroyed()) createWindow();
     else win.show();

@@ -1,53 +1,11 @@
-// Deliveries: reads order and shipping emails that Apple Mail has downloaded
-// to this Mac (~/Library/Mail), and works out what is coming and when.
-// Read-only, local only. Needs Full Disk Access, like login codes.
+// Deliveries: works out what is coming and when from order and shipping
+// emails (fetched by email.js straight from your accounts).
 'use strict';
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { execFile } = require('child_process');
-
-let simpleParser = null;
-try { ({ simpleParser } = require('mailparser')); } catch { /* run npm install */ }
-
 const DAY = 86400e3;
-const LOOKBACK_DAYS = 30;
-
-// ---------- Finding the emails ----------
-function mailRoot() {
-  const base = process.env.DESK_MAIL_ROOT || path.join(os.homedir(), 'Library', 'Mail');
-  let dirs;
-  try { dirs = fs.readdirSync(base); } catch (e) {
-    if (e.code === 'EPERM' || e.code === 'EACCES') return { error: 'permission' };
-    return { error: 'nomail' };
-  }
-  const v = dirs.filter((d) => /^V\d+$/.test(d)).sort((a, b) => +b.slice(1) - +a.slice(1))[0];
-  return v ? { root: path.join(base, v) } : { error: 'nomail' };
-}
-const SKIP_BOX = /\/(Trash|Deleted (Items|Messages)|Junk|Spam|Bin|Sent( Items| Messages| Mail)?|Drafts|Outbox)\.mbox\//i;
-function recentFiles(root) {
-  return new Promise((resolve) => {
-    execFile('find', [root, '-name', '*.emlx', '-mtime', `-${LOOKBACK_DAYS}`], { maxBuffer: 64 << 20 }, (_err, out) => {
-      resolve(String(out || '').split('\n').filter((p) => p && !SKIP_BOX.test(p)));
-    });
-  });
-}
 
 // ---------- Is this email about a delivery? ----------
 const SHIP = /(dispatch|shipped|shipping|on (its|the|your) way|out for delivery|delivered|deliver(y|ing)|arriv(ing|es|al)|parcel|package|tracking|track your|order (confirm|received|placed|update)|order\b[^:]{0,20}\b(confirm|received|placed)|your order|ordered:|collect(ion|ed)? from)/i;
 const PROMO = /(\d+\s?% off|\bsale\b|\bdeals?\b|newsletter|\boffers?\b|webinar|review your|rate your|how did we do|feedback|survey|tell us what|recommended for you|back in stock|price drop|black friday|cyber monday|\bwin\b|competition)/i;
-function headerOf(head, name) {
-  const m = head.match(new RegExp(`^${name}:[ \\t]*((?:.*)(?:\\r?\\n[ \\t].*)*)`, 'im'));
-  return m ? decodeWords(m[1].replace(/\r?\n[ \t]+/g, ' ')) : '';
-}
-function decodeWords(s) {   // =?UTF-8?B?...?= / =?UTF-8?Q?...?=
-  return s.replace(/=\?([^?]+)\?([bq])\?([^?]*)\?=/gi, (_m, _cs, enc, txt) => {
-    try {
-      if (enc.toLowerCase() === 'b') return Buffer.from(txt, 'base64').toString('utf8');
-      return Buffer.from(txt.replace(/_/g, ' ').replace(/=([0-9a-f]{2})/gi, (_x, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
-    } catch { return txt; }
-  }).replace(/\?=\s+=\?/g, '');
-}
 function looksLikeDelivery(subject) {
   if (!subject || /^(re|fwd?|aw):/i.test(subject)) return false;
   return SHIP.test(subject) && !PROMO.test(subject);
@@ -176,31 +134,6 @@ function extract({ from, subject, date, text, links }) {
 }
 
 // ---------- Putting it together ----------
-const cache = new Map();   // path -> { mtime, info|null }
-async function readOne(file) {
-  const st = fs.statSync(file);
-  const hit = cache.get(file);
-  if (hit && hit.mtime === +st.mtimeMs) return hit.info;
-  let info = null;
-  try {
-    const fd = fs.openSync(file, 'r');
-    const head = Buffer.alloc(16384); const n = fs.readSync(fd, head, 0, head.length, 0); fs.closeSync(fd);
-    const h = head.slice(0, n).toString('utf8');
-    const headers = h.slice(0, h.search(/\r?\n\r?\n/) + 1 || h.length);
-    if (looksLikeDelivery(headerOf(headers, 'Subject')) && simpleParser) {
-      let raw = fs.readFileSync(file);
-      const nl = raw.indexOf(10);
-      if (nl > 0 && nl < 12 && /^\d+\s*$/.test(raw.slice(0, nl).toString())) raw = raw.slice(nl + 1, nl + 1 + parseInt(raw.slice(0, nl).toString(), 10));
-      const p = await simpleParser(raw, { skipImageLinks: true, skipTextToHtml: true });
-      const links = [...String(p.html || '').matchAll(/href=["']([^"']+)["']/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
-      const text = (p.text && p.text.trim().length > 40 ? p.text : htmlToText(p.html)).slice(0, 20000);
-      info = extract({ from: p.from?.value?.[0], subject: p.subject || '', date: p.date || st.mtime, text, links });
-    }
-  } catch { info = null; }
-  cache.set(file, { mtime: +st.mtimeMs, info });
-  return info;
-}
-
 function group(infos) {
   const byKey = new Map();
   for (const i of infos.sort((a, b) => a.date - b.date)) {
@@ -224,18 +157,4 @@ function group(infos) {
   }).sort((a, b) => (a.status === 'delivered') - (b.status === 'delivered') || (a.eta || 9e15) - (b.eta || 9e15));
 }
 
-async function listDeliveries() {
-  const r = mailRoot();
-  if (r.error === 'permission') return { ok: false, needsPermission: 'fulldisk' };
-  if (r.error) return { ok: false, noMail: true };
-  if (!simpleParser) return { ok: false, error: 'Run npm install in the desk folder, then restart Desk' };
-  const files = await recentFiles(r.root);
-  if (!files.length) {
-    try { fs.readdirSync(r.root); } catch { return { ok: false, needsPermission: 'fulldisk' }; }
-  }
-  const infos = [];
-  for (const f of files) { try { const i = await readOne(f); if (i) infos.push(i); } catch {} }
-  return { ok: true, items: group(infos), scanned: files.length };
-}
-
-module.exports = { listDeliveries, _test: { extract, looksLikeDelivery, findEta, group, htmlToText } };
+module.exports = { extract, looksLikeDelivery, htmlToText, group };

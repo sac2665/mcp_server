@@ -474,7 +474,7 @@ function permissionHelp(which, item) {
     ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.hidden = true; });
   }
   const body = which === 'fulldisk'
-    ? `<p>Desk copies login codes from your texts to the clipboard, and finds your deliveries in the order emails in Apple's Mail app. For both, macOS needs to give Desk Full Disk Access. Desk only looks for codes and delivery details, and nothing leaves your Mac.</p>
+    ? `<p>Desk copies login codes from your texts to the clipboard. For that, macOS needs to give Desk Full Disk Access. Desk only looks for codes, and nothing leaves your Mac.</p>
        <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Full Disk Access).</li>
        <li>Switch on Desk. ${whoAmI()} If it isn't listed, click <b>+</b> and add it.</li>
        <li>Quit Desk with ⌘Q and start it again.</li>
@@ -493,7 +493,7 @@ function permissionHelp(which, item) {
        <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Accessibility).</li>
        <li>Switch on Desk. ${whoAmI()} If it isn't listed, click <b>+</b> and add it.</li>
        <li>Quit Desk with ⌘Q, start it again, and click ${esc(item.name)}.</li></ol>`;
-  const title = which === 'fulldisk' ? 'Login codes and deliveries' : 'One permission needed';
+  const title = which === 'fulldisk' ? 'Login codes' : 'One permission needed';
   ov.innerHTML = `<div class="modal perm"><h2>${title}</h2>${body}
     <div class="modal-actions"><button class="ghost" data-p="close">Not now</button><button class="primary" data-p="open">Open Settings</button></div></div>`;
   ov.hidden = false;
@@ -710,6 +710,8 @@ function renderPalette() {
         const cur = await window.desk.loginItem(); const r = await window.desk.loginItem(!cur.on);
         toast(r.on ? 'Desk will open when you log in' : "Desk won't open at login");
       } }] : []),
+      { name: 'Email accounts and to-do suggestions…', run: () => openEmailSettings() },
+      { name: 'Check email for to-dos and deliveries now', run: () => checkEmailNow() },
       { name: 'Add an app…', run: () => openModal() },
       { name: 'Go home', key: '⌘0', run: goHome },
       { name: S.compact ? 'Expand sidebar' : 'Collapse sidebar', key: '⌘⇧S', run: toggleCompact },

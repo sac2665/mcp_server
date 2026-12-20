@@ -109,7 +109,32 @@ Grok Bot, PowerPoint, Excel, Chrome, Messages, Music and Podcasts show their rea
 
 **Weather** comes from Open-Meteo. In the UK it uses the Met Office's own 2 km model (UKV), the most accurate short-range forecast for the UK; elsewhere it uses the best local model. Desk asks macOS for your location. If that isn't allowed, type your town once in the card. Click the place name to change it.
 
-**Deliveries** will read order and shipping emails straight from your email accounts (not set up yet).
+**Deliveries** come from order and shipping emails in your connected email accounts (see below). Click one to open its tracking page, × to hide it.
+
+## Email: deliveries and to-do suggestions
+
+Desk reads your email directly from Microsoft and Google, read-only. Apple Mail isn't involved and nothing is downloaded to the Mac. Every 15 minutes it looks at new emails and:
+
+- picks out order and shipping emails for the Deliveries card (worked out on your Mac),
+- sends the other new emails from the last two days to Claude, which suggests to-dos: "Reply to Sam about the Q1 numbers", "Post the eBay order to J. Smith". They appear at the top of the to-do list (⌘J) and on the home page. Click **+** to add one, **↗** to open the email, **×** to dismiss it. A suggestion disappears by itself once you reply to that email.
+
+Set it up with ⌘K, **Email accounts**, or the **Connect email** button on the Deliveries card.
+
+**Microsoft 365** (one-off, about 3 minutes). Microsoft only lets apps it knows read mail, so you register Desk in your organisation once:
+
+1. Go to entra.microsoft.com, App registrations, New registration.
+2. Name: `Desk`. Supported account types: **Accounts in any organizational directory**.
+3. Redirect URI: **Public client/native (mobile & desktop)**, `https://login.microsoftonline.com/common/oauth2/nativeclient`. Click Register.
+4. Copy the **Application (client) ID** into Desk's Email accounts screen.
+5. Pick which mail app the account belongs to (so links open there, already signed in) and click **Sign in with Microsoft**. Repeat for each account.
+
+If your organisation stops you registering apps, or the sign-in says an admin must approve, ask IT to register it or grant consent for Mail.Read. No secret or certificate is needed.
+
+**Gmail.** Turn on 2-Step Verification, make an app password at myaccount.google.com/apppasswords called Desk, and paste it with your address.
+
+**To-do suggestions** need a Claude API key from platform.claude.com (API keys). Paste it in the same screen. Untick "Suggest to-dos" to turn it off, or tick "Add them straight away" to skip the + step.
+
+Cost and privacy: each check sends the text of new non-delivery emails (cut to about 2,500 characters each) to Anthropic's API, using Claude Opus 5.5. For around 50 new emails a day expect something like 20 to 40p a day. Newsletters still get read, then skipped. If Claude declines a batch, the API retries it on a fallback model automatically. Tokens, app passwords and the API key are encrypted with your Mac's keychain and stored in Desk's own settings file.
 
 ## Things worth knowing
 
@@ -134,4 +159,8 @@ Open `renderer/index.html` in a browser to click around the interface. Pages sho
 - `renderer/app.js`: sidebar, panes, split view, palette, shortcuts
 - `renderer/calendar.js`: merged calendar
 - `renderer/todo.js`: to-do list
+- `email.js`: connects to Microsoft 365 and Gmail, finds deliveries, asks Claude for to-dos
+- `deliveries.js`: reads order and shipping emails
+- `renderer/email-ui.js`: email accounts screen and to-do suggestions
+- `renderer/home-extras.js`: weather and deliveries cards
 - `renderer/index.html`, `renderer/styles.css`: layout and look (plain HTML, CSS and JS, no build step)
