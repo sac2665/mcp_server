@@ -98,8 +98,95 @@ function createWindow() {
 
 // Links inside a web app: real popups (OAuth sign-in windows) stay popups,
 // everything else opens as a new tab inside Desk.
+// ---------- Right-click menu ----------
+// Electron shows no menu by default. This gives every page the usual
+// Copy/Paste/links menu, plus "Add to to-do" for selected text.
+function sendTodo(text, source) {
+  text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (!text || !win || win.isDestroyed()) return;
+  win.webContents.send('desk:add-todo', { text, source });
+}
+function attachContextMenu(contents) {
+  contents.on('context-menu', (_e, p) => {
+    const isPage = contents.getType() !== 'window' || contents !== win?.webContents;
+    const sel = (p.selectionText || '').trim();
+    const short = sel.length > 28 ? sel.slice(0, 28) + '…' : sel;
+    const source = isPage ? { url: contents.getURL(), title: contents.getTitle() } : null;
+    const open = (url) => win?.webContents.send('desk:open-url', url, contents.id);
+    const items = [];
+    if (p.misspelledWord && p.dictionarySuggestions?.length) {
+      p.dictionarySuggestions.slice(0, 4).forEach((w) => items.push({ label: w, click: () => contents.replaceMisspelling(w) }));
+      items.push({ type: 'separator' });
+    }
+    if (sel) {
+      items.push({ label: 'Add to to-do', click: () => sendTodo(sel, source) });
+      items.push({ label: `Search Google for “${short}”`, click: () => open(`https://www.google.com/search?q=${encodeURIComponent(sel)}`) });
+      items.push({ label: 'Ask Claude about this', click: () => open(`https://claude.ai/new?q=${encodeURIComponent(sel)}`) });
+      items.push({ type: 'separator' });
+    }
+    if (p.linkURL && isPage) {
+      items.push({ label: 'Open link in a new tab', click: () => open(p.linkURL) });
+      items.push({ label: 'Open link in browser', click: () => shell.openExternal(p.linkURL) });
+      items.push({ label: 'Copy link', click: () => clipboard.writeText(p.linkURL) });
+      items.push({ label: 'Add link to to-do', click: () => sendTodo(p.linkText || p.linkURL, { url: p.linkURL, title: p.linkText || p.linkURL }) });
+      items.push({ type: 'separator' });
+    }
+    if (p.mediaType === 'image' && isPage) {
+      items.push({ label: 'Copy image', click: () => contents.copyImageAt(p.x, p.y) });
+      items.push({ type: 'separator' });
+    }
+    if (p.isEditable) {
+      items.push({ label: 'Cut', enabled: p.editFlags.canCut, click: () => contents.cut() },
+        { label: 'Copy', enabled: p.editFlags.canCopy, click: () => contents.copy() },
+        { label: 'Paste', enabled: p.editFlags.canPaste, click: () => contents.paste() },
+        { label: 'Select all', click: () => contents.selectAll() });
+    } else if (sel) items.push({ label: 'Copy', click: () => contents.copy() });
+    else if (isPage && !p.linkURL) {
+      items.push({ label: 'Back', enabled: contents.navigationHistory.canGoBack(), click: () => contents.navigationHistory.goBack() },
+        { label: 'Forward', enabled: contents.navigationHistory.canGoForward(), click: () => contents.navigationHistory.goForward() },
+        { label: 'Reload', click: () => contents.reload() });
+    }
+    while (items.length && items.at(-1).type === 'separator') items.pop();
+    if (!items.length) return;
+    Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(contents) || win || undefined });
+  });
+}
+
+// ---------- Add selected text to to-do from any app (⌥⌘J) ----------
+const GRAB_SCRIPT = `tell application "System Events"
+  set appName to name of first application process whose frontmost is true
+  keystroke "c" using command down
+  return appName
+end tell`;
+function addSelectionAnywhere() {
+  if (process.platform !== 'darwin') return;
+  const saved = { text: clipboard.readText(), html: clipboard.readHTML(), rtf: clipboard.readRTF() };
+  const marker = `desk-${Date.now()}`;
+  clipboard.writeText(marker);
+  execFile('osascript', ['-e', GRAB_SCRIPT], (err, out) => {
+    setTimeout(() => {
+      const got = clipboard.readText();
+      clipboard.write(saved);                        // put the clipboard back as it was
+      if (err) {
+        const msg = String(err.message);
+        const which = /-1743/.test(msg) ? 'automation' : 'copy';
+        win?.show(); win?.webContents.send('desk:permission', which);
+        return;
+      }
+      const appName = String(out || '').trim();
+      if (got && got !== marker) {
+        sendTodo(got, { title: appName });
+        if (Notification.isSupported()) new Notification({ title: 'Added to to-do', body: got.replace(/\s+/g, ' ').slice(0, 120), silent: true }).show();
+      } else {                                       // nothing selected: open the list to type one
+        win?.show(); win?.focus(); win?.webContents.send('desk:todo-quick');
+      }
+    }, 250);
+  });
+}
+
 app.on('web-contents-created', (_e, contents) => {
   switchUserAgentForSignIn(contents);      // web apps and their sign-in popups
+  attachContextMenu(contents);
   if (contents.getType() !== 'webview') return;
   forwardShortcuts(contents);
   contents.setWindowOpenHandler(({ url, disposition }) => {
@@ -221,14 +308,11 @@ ipcMain.handle('codes:stop', () => { clearInterval(codes.timer); codes.timer = n
 
 // ---------- Deliveries (from emails in Apple Mail) ----------
 const { listDeliveries } = require('./deliveries');
-ipcMain.handle('desk:deliveries', async (_e, { keepMailOpen = true } = {}) => {
-  if (process.platform !== 'darwin' && !process.env.DESK_MAIL_ROOT) return { ok: false, error: 'macOS only' };
-  const r = await listDeliveries();
-  // Mail only fetches new emails while it's open, so keep it running, hidden.
-  if (r.ok && keepMailOpen && process.platform === 'darwin') {
-    execFile('pgrep', ['-x', 'Mail'], (err) => { if (err) execFile('open', ['-g', '-j', '-a', 'Mail'], () => {}); });
-  }
-  return r;
+ipcMain.handle('desk:deliveries', async () => {
+  // Apple Mail is no longer used (it stores every email locally). Deliveries
+  // wait for a direct email connection; DESK_MAIL_ROOT keeps the parser testable.
+  if (!process.env.DESK_MAIL_ROOT) return { ok: false, notConnected: true };
+  return listDeliveries();
 });
 
 // ---------- Docking Mac apps beside Desk ----------
@@ -490,6 +574,7 @@ app.whenReady().then(() => {
   forwardShortcuts(win.webContents);
   // Option+Space brings Desk forward from anywhere, or hides it again.
   globalShortcut.register('Alt+Space', toggleWindow);
+  globalShortcut.register('Alt+Command+J', addSelectionAnywhere);
   app.on('activate', () => {
     if (!win || win.isDestroyed()) createWindow();
     else win.show();

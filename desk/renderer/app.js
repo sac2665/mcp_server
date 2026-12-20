@@ -99,7 +99,7 @@ function iconHTML(item, size = '') {
     if (ic) return `<span class="icon ${size} app-ic" style="background:transparent"><img src="${ic}"></span>`;
   }
   const src = v?.favicon || (item.url && !DEMO ? `https://www.google.com/s2/favicons?domain=${host(item.url)}&sz=64` : '');
-  const img = src && item.kind === 'web' ? `<img src="${esc(src)}" onerror="this.remove()">` : '';
+  const img = src && item.kind === 'web' ? `<img src="${esc(src)}">` : '';
   return `<span class="icon ${size}" style="background:${img ? 'transparent' : bg}">${img || letter}</span>`;
 }
 // Mac apps use their real icon, read from the installed app.
@@ -479,6 +479,11 @@ function permissionHelp(which, item) {
        <li>Switch on Desk. ${whoAmI()} If it isn't listed, click <b>+</b> and add it.</li>
        <li>Quit Desk with ⌘Q and start it again.</li>
        <li>On your iPhone: Settings, Apps, Messages, Text Message Forwarding, and switch on this Mac. That brings ordinary SMS codes across too, not just iMessages.</li></ol>`
+    : which === 'copy'
+    ? `<p>To add selected text from any app with ⌥⌘J, Desk presses ⌘C for you, which needs macOS's permission to control your keyboard. This is a one-off.</p>
+       <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Accessibility).</li>
+       <li>Switch on Desk. ${whoAmI()} If it isn't listed, click <b>+</b> and add it.</li>
+       <li>Select some text in any app and press ⌥⌘J again.</li></ol>`
     : which === 'automation'
     ? `<p>macOS needs to let Desk move windows for you. This is a one-off.</p>
        <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Automation).</li>
@@ -929,6 +934,9 @@ if (window.desk) {
   });
   window.desk.onDockRatio?.((r) => { S.dockRatio = r; persist(); });
   window.desk.codes?.onCode(gotCode);
+  window.desk.onAddTodo?.(({ text, source }) => { addTodo(text, { source }); toast(`Added to to-do: ${text.length > 50 ? text.slice(0, 50) + '…' : text}`); });
+  window.desk.onTodoQuick?.(() => { toggleTodo(true); });
+  window.desk.onPermission?.((which) => permissionHelp(which, { name: 'Desk' }));
   if (S.codes && window.desk.platform === 'darwin') setTimeout(() => startCodes(), 1500);
   window.desk.onShortcut((k) => { if (!$('#palette').hidden && k.key === 'k') closePalette(); else shortcut(k); });
   window.desk.onSummoned(() => focusView());

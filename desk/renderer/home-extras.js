@@ -44,13 +44,25 @@ async function forecast(place) {
   throw new Error('No forecast');
 }
 
-function locate() {
+// macOS can leave a location request hanging with no answer at all (Chromium's
+// own timeout only starts once permission is granted), so Desk times it out
+// itself and falls back to a rough location from your internet connection.
+function locateExact() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('no geolocation'));
+    const timer = setTimeout(() => reject(new Error('timeout')), 8000);
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }),
-      reject, { timeout: 10000, maximumAge: 30 * 60e3 });
+      (p) => { clearTimeout(timer); resolve({ lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3), exact: true }); },
+      (e) => { clearTimeout(timer); reject(e); }, { timeout: 8000, maximumAge: 30 * 60e3 });
   });
+}
+async function locateByIP() {
+  const d = await getJSON('https://get.geojs.io/v1/ip/geo.json');
+  if (!d.latitude) throw new Error('no ip location');
+  return { lat: +(+d.latitude).toFixed(3), lon: +(+d.longitude).toFixed(3), name: d.city || d.region || '', exact: false };
+}
+async function locate() {
+  try { return await locateExact(); } catch { return locateByIP(); }
 }
 async function placeName(p) {
   try {
@@ -70,16 +82,19 @@ async function refreshWeather({ relocate = false } = {}) {
   try {
     if (!WX.place || (relocate || WX.place.auto) && Date.now() - (WX.place.when || 0) > 3 * 3600e3) {
       try {
+        WX.status = 'Finding your location…'; paintWeather();
         const p = await locate();
-        WX.place = { ...p, name: await placeName(p), auto: true, when: Date.now() };
+        WX.place = { ...p, name: p.exact ? await placeName(p) : (p.name || await placeName(p)), auto: true, when: Date.now() };
         wxSave();
       } catch {
         if (!WX.place) { WX.error = 'where'; paintWeather(); return; }
       }
     }
+    WX.status = 'Getting the forecast…'; paintWeather();
     WX.data = await forecast(WX.place);
     WX.at = Date.now(); WX.error = '';
-  } catch (e) { WX.error = e.message; }
+  } catch (e) { WX.error = e.message || 'No connection'; }
+  WX.status = '';
   paintWeather();
 }
 
@@ -104,7 +119,12 @@ function paintWeather() {
       <p class="hc-note">Type your town once, or <button type="button" class="hc-link inline" data-wx="here">use my location</button>.</p>`;
     return;
   }
-  if (!WX.data) { el.innerHTML = `<div class="hc-head"><h4>Weather</h4></div><p class="hc-note">${WX.error ? esc(WX.error) : 'Loading…'}</p>`; return; }
+  if (!WX.data) {
+    el.innerHTML = `<div class="hc-head"><h4>Weather</h4>${WX.place ? `<button class="hc-link" data-wx="place" title="Change location">${esc(WX.place.name || '')}</button>` : ''}</div>
+      <p class="hc-note">${WX.error ? `Couldn't get the weather: ${esc(WX.error)}` : esc(WX.status || 'Loading…')}</p>
+      ${WX.error ? '<button class="primary hc-btn" data-wx="retry">Try again</button>' : ''}`;
+    return;
+  }
   const d = WX.data, c = d.current, w = wmo(c.weather_code, c.is_day);
   const now = Date.now();
   const hours = d.hourly.time.map((t, i) => ({ t: new Date(t), temp: d.hourly.temperature_2m[i], code: d.hourly.weather_code[i], day: d.hourly.is_day[i] }))
@@ -119,7 +139,8 @@ function paintWeather() {
 }
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-wx="place"]')) { WX.error = 'where'; paintWeather(); document.querySelector('.wx-where input')?.focus(); }
-  if (e.target.closest('[data-wx="here"]')) { WX.place = null; refreshWeather({ relocate: true }); }
+  if (e.target.closest('[data-wx="here"]')) { WX.place = null; WX.error = ''; refreshWeather({ relocate: true }); }
+  if (e.target.closest('[data-wx="retry"]')) { WX.error = ''; refreshWeather(); }
 });
 document.addEventListener('submit', async (e) => {
   const f = e.target.closest('.wx-where');
@@ -141,7 +162,7 @@ async function refreshDeliveries() {
   try {
     const r = await window.desk.deliveries();
     if (r.ok) { DL.items = r.items; DL.state = 'ok'; }
-    else DL.state = r.needsPermission ? 'permission' : r.noMail ? 'nomail' : 'error', DL.error = r.error || '';
+    else { DL.state = r.notConnected ? 'notconnected' : r.needsPermission ? 'permission' : r.noMail ? 'nomail' : 'error'; DL.error = r.error || ''; }
   } catch (e) { DL.state = 'error'; DL.error = e.message; }
   paintDeliveries();
 }
@@ -162,6 +183,10 @@ function paintDeliveries() {
   const el = document.getElementById('deliveries');
   if (!el) return;
   const head = `<div class="hc-head"><h4>Deliveries</h4><button class="hc-link" data-dl="refresh" title="Check again">↻</button></div>`;
+  if (DL.state === 'notconnected') {
+    el.innerHTML = `${head}<p class="hc-note">Not connected yet. Desk will read order and shipping emails straight from your email accounts, without Apple Mail.</p>`;
+    return;
+  }
   if (DL.state === 'permission') {
     el.innerHTML = `${head}<p class="hc-note">Desk finds your deliveries in the order and shipping emails on this Mac. macOS needs to let it read them.</p>
       <button class="primary hc-btn" data-dl="perm">Allow Desk to read Mail</button>`;

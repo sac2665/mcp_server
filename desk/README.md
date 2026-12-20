@@ -99,11 +99,17 @@ Desk reads new texts from the Messages database on your Mac, read-only, looks fo
 
 Grok Bot, PowerPoint, Excel, Chrome, Messages, Music and Podcasts show their real icons, read from the apps installed on your Mac. Music and Podcasts open normally; the others snap beside Desk.
 
+## Adding to the to-do list
+
+- Select text on any page in Desk, right-click, **Add to to-do**. The to-do keeps a link back to the page or email it came from.
+- In any other Mac app, select text and press **⌥⌘J**. It's added straight away. With nothing selected, ⌥⌘J opens the list so you can type. (⌥⌘J also opens Chrome's JavaScript console, which Desk now takes over.)
+- ⌘K, type `todo` and what to add.
+
 ## Weather and deliveries on the home page
 
 **Weather** comes from Open-Meteo. In the UK it uses the Met Office's own 2 km model (UKV), the most accurate short-range forecast for the UK; elsewhere it uses the best local model. Desk asks macOS for your location. If that isn't allowed, type your town once in the card. Click the place name to change it.
 
-**Deliveries** come from the order and shipping emails in Apple's Mail app. Add your email accounts to Mail (Mail, Settings, Accounts), and Desk finds Amazon orders, Shopify shop orders and courier emails (Royal Mail, Evri, DPD, DHL, UPS and others), works out when each is due and links to the tracking page. Desk keeps Mail open in the background so new emails keep arriving. It uses the same Full Disk Access as login codes, reads only recent order emails and keeps everything on your Mac. Hover a delivery and click × to hide it.
+**Deliveries** will read order and shipping emails straight from your email accounts (not set up yet).
 
 ## Things worth knowing
 

@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld('desk', {
   popout: (url, partition) => ipcRenderer.invoke('desk:popout', url, partition),
   fetchText: (url) => ipcRenderer.invoke('desk:fetch-text', url),
   deliveries: (opts) => ipcRenderer.invoke('desk:deliveries', opts),
+  onAddTodo: (fn) => ipcRenderer.on('desk:add-todo', (_e, t) => fn(t)),
+  onTodoQuick: (fn) => ipcRenderer.on('desk:todo-quick', () => fn()),
+  onPermission: (fn) => ipcRenderer.on('desk:permission', (_e, w) => fn(w)),
   onShortcut: (fn) => ipcRenderer.on('desk:shortcut', (_e, k) => fn(k)),
   pty: {
     spawn: (opts) => ipcRenderer.invoke('pty:spawn', opts),

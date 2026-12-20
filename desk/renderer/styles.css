@@ -642,3 +642,10 @@ kbd { background: #222; border-color: #2c2c2c; border-radius: 6px; }
 .dl-hide { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; opacity: 0; padding: 0 4px; }
 .dl:hover .dl-hide { opacity: .8; }
 @media (max-width: 900px) { .home-cards { grid-template-columns: 1fr; } }
+
+/* ---------- To-do: where it came from ---------- */
+.todo-body, .ht-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.todo-body .todo-text { flex: none; }
+.todo-src { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; align-self: flex-start; }
+a.todo-src { cursor: pointer; }
+a.todo-src:hover { color: var(--accent); }

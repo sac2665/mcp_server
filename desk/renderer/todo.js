@@ -6,11 +6,22 @@ const TODO = { items: JSON.parse(localStorage.getItem(TODO_STORE) || '[]'), show
 const tEsc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function saveTodos() { localStorage.setItem(TODO_STORE, JSON.stringify(TODO.items)); paintTodoCount(); paintHomeTodos(); }
 const openTodos = () => TODO.items.filter((t) => !t.done);
+// Where a to-do came from (the page or app you added it from); click to go back there.
+function srcHTML(t, attr) {
+  if (!t.source) return '';
+  let label = t.source.title || '';
+  try { if (!label && t.source.url) label = new URL(t.source.url).hostname.replace(/^www\./, ''); } catch {}
+  label = label.replace(/ [-|–] [^-|–]*$/, '');
+  return t.source.url && /^https?:/.test(t.source.url)
+    ? `<a class="todo-src" ${attr}="src" title="${tEsc(t.source.url)}">↗ ${tEsc(label)}</a>`
+    : `<span class="todo-src">from ${tEsc(label)}</span>`;
+}
 
-function addTodo(text, { top = false } = {}) {
+function addTodo(text, { top = false, source = null } = {}) {
   text = text.trim();
   if (!text) return;
   const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text, done: false, created: Date.now() };
+  if (source && (source.url || source.title)) t.source = { url: source.url || '', title: (source.title || '').slice(0, 80) };
   top ? TODO.items.unshift(t) : TODO.items.push(t);
   saveTodos(); paintTodos();
 }
@@ -40,7 +51,7 @@ function paintTodos() {
   const row = (t) => `
     <div class="todo-row${t.done ? ' done' : ''}" data-id="${t.id}" draggable="${!t.done}">
       <button class="todo-check" data-t="check" title="${t.done ? 'Mark as not done' : 'Done'}">${t.done ? '✓' : ''}</button>
-      <div class="todo-text" data-t="edit">${tEsc(t.text)}</div>
+      <div class="todo-body"><div class="todo-text" data-t="edit">${tEsc(t.text)}</div>${srcHTML(t, 'data-t')}</div>
       <button class="todo-del" data-t="del" title="Delete">×</button>
     </div>`;
   drawer.querySelector('.todo-list').innerHTML = open.length
@@ -64,6 +75,7 @@ drawer.addEventListener('click', (e) => {
   const id = e.target.closest('.todo-row')?.dataset.id;
   const t = TODO.items.find((x) => x.id === id);
   if (act === 'close') toggleTodo(false);
+  if (act === 'src' && t?.source?.url) openUrl(t.source.url);
   if (act === 'check' && t) {
     t.done = !t.done; t.doneAt = t.done ? Date.now() : undefined;
     const row = e.target.closest('.todo-row');
@@ -129,12 +141,16 @@ function paintHomeTodos() {
   const open = openTodos();
   box.innerHTML = `
     <div class="ht-head"><h4>To-do</h4><button class="todo-link" data-ht="open">${open.length > 5 ? `All ${open.length}` : 'Open list'} <kbd>⌘J</kbd></button></div>
-    ${open.slice(0, 5).map((t) => `<div class="ht-row" data-id="${t.id}"><button class="todo-check" data-ht="check"></button><span>${tEsc(t.text)}</span></div>`).join('')}
+    ${open.slice(0, 5).map((t) => `<div class="ht-row" data-id="${t.id}"><button class="todo-check" data-ht="check"></button><span class="ht-body"><span>${tEsc(t.text)}</span>${srcHTML(t, 'data-ht')}</span></div>`).join('')}
     <form class="ht-add"><input placeholder="+ Add a to-do" autocomplete="off"></form>`;
 }
 document.addEventListener('click', (e) => {
   const act = e.target.closest('#home-todo [data-ht]')?.dataset.ht;
   if (act === 'open') toggleTodo(true);
+  if (act === 'src') {
+    const t = TODO.items.find((x) => x.id === e.target.closest('.ht-row')?.dataset.id);
+    if (t?.source?.url) openUrl(t.source.url);
+  }
   if (act === 'check') {
     const t = TODO.items.find((x) => x.id === e.target.closest('.ht-row').dataset.id);
     if (t) { t.done = true; t.doneAt = Date.now(); e.target.closest('.ht-row').classList.add('ticking'); setTimeout(saveTodos, 260); }
