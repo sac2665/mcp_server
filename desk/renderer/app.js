@@ -21,6 +21,8 @@ const DEFAULT_APPS = [
   { id: 'calendar', name: 'Calendar', kind: 'calendar', space: 'Mail', color: '#0f6cbd' },
   { id: 'whatsapp', name: 'WhatsApp', kind: 'web', url: 'https://web.whatsapp.com/', space: 'Chat', color: '#25d366' },
   { id: 'linkedin', name: 'LinkedIn', kind: 'web', url: 'https://www.linkedin.com/feed/', space: 'Chat', color: '#0a66c2' },
+  { id: 'searchconsole', name: 'Search Console', kind: 'web', url: 'https://search.google.com/search-console', space: 'Work', color: '#4285f4' },
+  { id: 'cloudflare', name: 'Cloudflare', kind: 'web', url: 'https://dash.cloudflare.com/', space: 'Work', color: '#f38020' },
   { id: 'drive', name: 'Drive', kind: 'web', url: 'https://drive.google.com/', space: 'Work', color: '#e2a300' },
   { id: 'powerpoint', name: 'PowerPoint', kind: 'native', native: 'Microsoft PowerPoint', url: 'https://www.office.com/launch/powerpoint', space: 'Work', color: '#c43e1c' },
   { id: 'excel', name: 'Excel', kind: 'native', native: 'Microsoft Excel', url: 'https://www.office.com/launch/excel', space: 'Work', color: '#107c41' },

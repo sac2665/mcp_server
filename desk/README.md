@@ -1,6 +1,6 @@
 # Desk
 
-One window for the things you flick between all day: Claude, ChatGPT, Grok Bot, WhatsApp, LinkedIn, three Outlook mailboxes, one calendar covering all of them, a to-do list, your terminals, and launch buttons for PowerPoint, Excel and Chrome.
+One window for the things you flick between all day: Claude, ChatGPT, Grok Bot, WhatsApp, LinkedIn, Search Console, Cloudflare, three Outlook mailboxes, one calendar covering all of them, a to-do list, your terminals, and launch buttons for PowerPoint, Excel and Chrome.
 
 Every web app stays loaded in the background, so switching is instant and you never lose your place. Logins are saved between restarts.
 
