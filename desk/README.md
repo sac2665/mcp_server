@@ -132,6 +132,8 @@ cloudflared tunnel route dns desk desk.yourdomain.com
 
 then start it with `npm run tunnel -- --name desk --hostname desk.yourdomain.com`.
 
+To keep it running at every login without a Terminal window, a launch agent that runs `cloudflared tunnel --no-autoupdate run desk` (with RunAtLoad and KeepAlive) is more dependable on recent macOS than `cloudflared service install`. Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/app.desk.tunnel.plist`.
+
 Every request through the tunnel needs the key, and anyone who has it can read and change your to-do list. To change the key, quit Desk, delete `~/Library/Application Support/Desk/desk-mcp-key`, and open Desk again.
 
 ## Weather and deliveries on the home page
