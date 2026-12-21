@@ -9,6 +9,34 @@ function saveTodos() {
   if (typeof paintCalendar === 'function') { paintCalendar(); paintNextUp(); }
 }
 const openTodos = () => TODO.items.filter((t) => !t.done);
+// Long links in a to-do show as a short chip ("Outlook email ↗") instead of the whole address.
+const URL_RE = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/g;
+function linkLabel(url) {
+  try {
+    const u = new URL(url), h = u.hostname.replace(/^www\./, '');
+    if (/outlook\.(office365|office|live)\.com$/.test(h)) return 'Outlook email';
+    if (/mail\.google\.com$/.test(h)) return 'Gmail';
+    if (/notion\.(so|com)$/.test(h)) return 'Notion';
+    if (/docs\.google\.com$/.test(h)) return 'Google Doc';
+    if (/(^|\.)github\.com$/.test(h)) return 'GitHub';
+    return h.replace(/^app\./, '');
+  } catch { return 'link'; }
+}
+function todoTextHTML(text) {
+  let out = '', last = 0;
+  for (const m of String(text).matchAll(URL_RE)) {
+    out += tEsc(text.slice(last, m.index)) + `<a class="todo-url" data-url="${tEsc(m[0])}" title="${tEsc(m[0])}">${tEsc(linkLabel(m[0]))} ↗</a>`;
+    last = m.index + m[0].length;
+  }
+  return out + tEsc(text.slice(last));
+}
+const todoPlain = (text) => String(text).replace(URL_RE, (u) => linkLabel(u));
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('.todo-url');
+  if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  openUrl(a.dataset.url, {});
+}, true);
 // Where a to-do came from (the page or app you added it from); click to go back there.
 function srcHTML(t, attr) {
   if (!t.source) return '';
@@ -72,7 +100,7 @@ const todoWhenHTML = (t, attr) => t.at || t.mins
 const TODO_FEED = { id: 'todo', name: 'To-do', color: '#f5a524' };
 function todoEvents(from, to) {
   return openTodos().filter((t) => t.at && t.at < +to && t.at + (t.mins || 15) * 60e3 > +from).map((t) => ({
-    uid: 'todo-' + t.id, todoId: t.id, title: t.text, start: new Date(t.at), end: new Date(t.at + (t.mins || 15) * 60e3),
+    uid: 'todo-' + t.id, todoId: t.id, title: todoPlain(t.text), start: new Date(t.at), end: new Date(t.at + (t.mins || 15) * 60e3),
     allDay: false, location: '', description: '', feeds: ['todo'],
   }));
 }
@@ -117,7 +145,7 @@ function paintTodos() {
   const row = (t) => `
     <div class="todo-row${t.done ? ' done' : ''}" data-id="${t.id}" draggable="${!t.done}">
       <button class="todo-check" data-t="check" title="${t.done ? 'Mark as not done' : 'Done'}">${t.done ? '✓' : ''}</button>
-      <div class="todo-body"><div class="todo-text" data-t="edit">${tEsc(t.text)}</div>${todoWhenHTML(t, 'data-t')}${srcHTML(t, 'data-t')}</div>
+      <div class="todo-body"><div class="todo-text" data-t="edit">${todoTextHTML(t.text)}</div>${todoWhenHTML(t, 'data-t')}${srcHTML(t, 'data-t')}</div>
       ${t.done || t.at ? '' : '<button class="todo-del todo-clock" data-t="when" title="Give it a time in your calendar">◷</button>'}
       <button class="todo-del" data-t="del" title="Delete">×</button>
     </div>`;
@@ -188,13 +216,14 @@ setInterval(() => {
   for (const t of openTodos()) {
     if (!t.at || t.notified === t.at || t.at > now || now - t.at > 10 * 60e3) continue;
     t.notified = t.at; saveTodos();
-    try { new Notification('To-do', { body: `${t.text} (${t.mins || 15} min)`, silent: false }); } catch {}
-    if (typeof toast === 'function') toast(`Now: ${t.text}`);
+    try { new Notification('To-do', { body: `${todoPlain(t.text)} (${t.mins || 15} min)`, silent: false }); } catch {}
+    if (typeof toast === 'function') toast(`Now: ${todoPlain(t.text)}`);
   }
 }, 20e3);
 
 function editTodo(el, t) {
   if (el.isContentEditable) return;
+  el.textContent = t.text;              // edit the full text, links included
   el.contentEditable = 'plaintext-only';
   el.focus();
   document.getSelection().selectAllChildren(el);
@@ -238,7 +267,7 @@ function paintTodoCount() {
   const open = openTodos();
   if (b) { const n = open.length; b.textContent = n || ''; b.hidden = !n; }
   const sub = document.getElementById('todo-sub');
-  if (sub) sub.textContent = open[0]?.text || 'Nothing on the list';
+  if (sub) sub.textContent = open[0] ? todoPlain(open[0].text) : 'Nothing on the list';
 }
 function paintHomeTodos() {
   const box = document.getElementById('home-todo');
@@ -246,7 +275,7 @@ function paintHomeTodos() {
   const open = openTodos();
   box.innerHTML = `
     <div class="ht-head"><h4>To-do</h4><button class="todo-link" data-ht="open">${open.length > 5 ? `All ${open.length}` : 'Open list'} <kbd>⌘J</kbd></button></div>
-    ${open.slice(0, 5).map((t) => `<div class="ht-row" data-id="${t.id}"><button class="todo-check" data-ht="check"></button><span class="ht-body"><span>${tEsc(t.text)}</span>${t.at ? `<span class="todo-when">◷ ${tEsc(todoWhenText(t))}</span>` : ''}${srcHTML(t, 'data-ht')}</span></div>`).join('')}
+    ${open.slice(0, 5).map((t) => `<div class="ht-row" data-id="${t.id}"><button class="todo-check" data-ht="check"></button><span class="ht-body"><span class="ht-text">${todoTextHTML(t.text)}</span>${t.at ? `<span class="todo-when">◷ ${tEsc(todoWhenText(t))}</span>` : ''}${srcHTML(t, 'data-ht')}</span></div>`).join('')}
     <form class="ht-add"><input placeholder="+ Add a to-do" autocomplete="off"></form>`;
 }
 document.addEventListener('click', (e) => {

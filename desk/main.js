@@ -387,6 +387,25 @@ ipcMain.handle('codes:stop', () => { clearInterval(codes.timer); codes.timer = n
 // Reads mail straight from your accounts (no Apple Mail). See email.js.
 const email = require('./email');
 const wrap = (fn) => async (_e, arg) => { try { return { ok: true, value: await fn(arg) }; } catch (e) { return { ok: false, error: e.message || String(e) }; } };
+// ---------- Home board: pictures pasted or dropped on it are kept here ----------
+const boardDir = () => path.join(app.getPath('userData'), 'board');
+ipcMain.handle('board:save-image', (_e, bytes, ext) => {
+  if (!(bytes instanceof Uint8Array) || bytes.length > 25e6) throw new Error('That picture is too big.');
+  ext = /^(png|jpe?g|gif|webp)$/i.test(ext || '') ? ext.toLowerCase() : 'png';
+  fs.mkdirSync(boardDir(), { recursive: true });
+  const file = path.join(boardDir(), `${Date.now().toString(36)}-${require('crypto').randomBytes(4).toString('hex')}.${ext}`);
+  fs.writeFileSync(file, Buffer.from(bytes));
+  return require('url').pathToFileURL(file).href;
+});
+ipcMain.handle('board:delete-file', (_e, href) => {
+  try {
+    const file = require('url').fileURLToPath(href);
+    if (path.dirname(file) === boardDir()) fs.rmSync(file, { force: true });
+  } catch { /* not one of ours */ }
+});
+ipcMain.handle('board:open-path', (_e, p) => (typeof p === 'string' && path.isAbsolute(p) ? shell.openPath(p) : 'Not a file'));
+ipcMain.handle('board:reveal', (_e, p) => { if (typeof p === 'string' && path.isAbsolute(p)) shell.showItemInFolder(p); });
+
 ipcMain.handle('email:state', () => email.publicState());
 ipcMain.handle('email:settings', wrap((p) => email.setSettings(p)));
 ipcMain.handle('email:add-microsoft', wrap((p) => email.addMicrosoft(p)));

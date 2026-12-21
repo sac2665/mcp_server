@@ -728,3 +728,41 @@ a.todo-src:hover { color: var(--accent); }
 .cal-todo-btns { display: flex; gap: 8px; margin-top: 6px; }
 .cal-ev.tiny { padding: 0 7px !important; justify-content: center; }
 .cal-ev.tiny b { font-size: 11px; line-height: 14px; }
+
+/* ---------- Long to-do text: wrap, and show links as chips ---------- */
+.todo-text, .ht-body, .ht-text { overflow-wrap: anywhere; min-width: 0; }
+.ht-row, .todo-row { min-width: 0; }
+.home-inner { min-width: 0; }
+.todo-url { display: inline-block; padding: 0 7px; margin: 0 1px; border-radius: 6px; background: rgba(255,255,255,.08);
+  color: var(--accent); font-size: .9em; line-height: 1.5; cursor: pointer; text-decoration: none; white-space: nowrap; vertical-align: baseline; }
+.todo-url:hover { background: rgba(255,255,255,.15); }
+
+/* ---------- Home board ---------- */
+.home-inner { position: relative; z-index: 1; }
+.board { position: absolute; left: 0; top: 0; width: 100%; z-index: 0; }
+.board.drop { background: rgba(245,165,36,.05); outline: 2px dashed rgba(245,165,36,.35); outline-offset: -8px; }
+.bd-hint { position: absolute; top: 120px; width: 220px; color: var(--faint); font-size: 13px; line-height: 1.5; text-align: center;
+  border: 1px dashed rgba(255,255,255,.12); border-radius: 16px; padding: 18px 12px; pointer-events: none; }
+.bd-hint span { font-size: 12px; opacity: .8; }
+.bd-item { position: absolute; cursor: grab; user-select: none; border-radius: 12px; }
+.bd-item:active { cursor: grabbing; }
+.bd-item.sel { outline: 2px solid var(--accent); outline-offset: 3px; }
+.bd-note { border-radius: 10px; padding: 12px 14px; color: #1d1d1d; box-shadow: 0 8px 24px rgba(0,0,0,.35); min-height: 60px; }
+.bd-note.dark { color: var(--text); }
+.bd-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.4; outline: 0; min-height: 1.4em; }
+.bd-text[contenteditable="plaintext-only"] { cursor: text; user-select: text; }
+.bd-t-image img { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.bd-card { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--panel);
+  border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.bd-ico { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: rgba(255,255,255,.07); color: var(--accent); }
+.bd-card-body { min-width: 0; display: grid; }
+.bd-card-body b { font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-card-body small { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-del { position: absolute; top: -9px; right: -9px; width: 22px; height: 22px; border-radius: 50%; background: #2c2c2c; color: var(--text);
+  border: 1px solid #444; font-size: 14px; line-height: 1; display: none; cursor: pointer; z-index: 2; }
+.bd-size { position: absolute; right: -4px; bottom: -4px; width: 14px; height: 14px; cursor: nwse-resize; display: none;
+  border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); border-radius: 0 0 4px 0; }
+.bd-item:hover .bd-del, .bd-item:hover .bd-size, .bd-item.sel .bd-size { display: block; }
+.bd-view { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.85); display: grid; place-items: center; cursor: zoom-out; }
+.bd-view img { max-width: 92vw; max-height: 92vh; border-radius: 10px; }
+.home { overflow-x: hidden; }

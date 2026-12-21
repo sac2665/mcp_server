@@ -82,6 +82,12 @@ Press ⌘J from anywhere, including inside Outlook or a terminal, and the list s
 
 Give a to-do a time and it blocks out that slot in the calendar. Either type it in, like `Call Priya tomorrow at 10am for 5 min`, or hover a to-do and click ◷ to pick a date, time and length (5 minutes up to 2 hours; 15 if you don't say). Timed to-dos show as dashed orange blocks; click one for Done or Change time. Desk pops up a reminder when it's due. These blocks live in Desk's calendar only, not in Outlook.
 
+## The board on Home
+
+The space either side of the Home column is a board. With Home showing, press ⌘V and whatever you copied lands where your pointer is: text becomes a sticky note, a web address becomes a link card, and a screenshot or picture is added as a picture. You can also drag in files from Finder, or pictures and links from a browser. Double-click empty space for a new note.
+
+Drag things to move them, drag the bottom-right corner to resize, and double-click a note to edit it (or a picture to see it full size). Right-click for colours, Add to to-do, Show in Finder and Remove. Remove by mistake? ⌘Z brings it back. Pictures are kept in Desk's own folder on your Mac, so they stay put even if the original file goes.
+
 ## WhatsApp
 
 WhatsApp sits in the sidebar under Chat. The first time you open it, scan the QR code with your phone (WhatsApp > Settings > Linked devices > Link a device). It stays linked after that, and unread chats show as a badge.
@@ -195,5 +201,6 @@ Open `renderer/index.html` in a browser to click around the interface. Pages sho
 - `email.js`: connects to Microsoft 365 and Gmail, finds deliveries, asks Claude for to-dos
 - `deliveries.js`: reads order and shipping emails
 - `renderer/email-ui.js`: email accounts screen and to-do suggestions
+- `renderer/board.js`: the board on Home (notes, pictures, links and files you paste or drop)
 - `renderer/home-extras.js`: weather and deliveries cards
 - `renderer/index.html`, `renderer/styles.css`: layout and look (plain HTML, CSS and JS, no build step)

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('desk', {
   platform: process.platform,
@@ -6,6 +6,13 @@ contextBridge.exposeInMainWorld('desk', {
   loginItem: (on) => ipcRenderer.invoke('desk:login-item', on),
   launch: (appName) => ipcRenderer.invoke('desk:launch', appName),
   appIcon: (appName) => ipcRenderer.invoke('desk:app-icon', appName),
+  board: {
+    saveImage: (bytes, ext) => ipcRenderer.invoke('board:save-image', bytes, ext),
+    deleteFile: (href) => ipcRenderer.invoke('board:delete-file', href),
+    openPath: (p) => ipcRenderer.invoke('board:open-path', p),
+    reveal: (p) => ipcRenderer.invoke('board:reveal', p),
+    pathFor: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
+  },
   codes: {
     start: () => ipcRenderer.invoke('codes:start'),
     stop: () => ipcRenderer.invoke('codes:stop'),
