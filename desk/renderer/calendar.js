@@ -44,6 +44,7 @@ async function refreshCalendars() {
   CAL.loadedAt = Date.now();
   paintCalendar();
   paintNextUp();
+  loadPeople();
 }
 
 function parseFeed(text, feed, from, to) {
@@ -70,7 +71,7 @@ function parseFeed(text, feed, from, to) {
     if (end <= from || start >= to) return;
     out.push({
       uid: ev.uid, title: ev.summary || '(No title)', start, end, allDay: s.isDate,
-      location: ev.location || '', description: ev.description || '', feeds: [feed.id],
+      location: ev.location || '', description: ev.description || '', feeds: [feed.id], ...icsPeople(ev.component),
     });
   };
   for (const ev of masters.values()) {
@@ -86,6 +87,77 @@ function parseFeed(text, feed, from, to) {
     } catch { /* skip one malformed event rather than lose the whole calendar */ }
   }
   return out;
+}
+
+// Who's invited, when the calendar feed includes it (ORGANIZER and ATTENDEE lines).
+function icsPeople(comp) {
+  const who = (p) => {
+    const email = String(p.getFirstValue() || '').replace(/^mailto:/i, '');
+    return { name: p.getParameter('cn') || '', email, response: ({ ACCEPTED: 'accepted', DECLINED: 'declined', TENTATIVE: 'tentativelyAccepted' })[String(p.getParameter('partstat') || '').toUpperCase()] || 'none', optional: /OPT/i.test(p.getParameter('role') || '') };
+  };
+  try {
+    const org = comp.getFirstProperty('organizer');
+    const attendees = comp.getAllProperties('attendee').filter((p) => !/ROOM|RESOURCE/i.test(p.getParameter('cutype') || '')).map(who);
+    return attendees.length || org ? { organizer: org ? who(org) : null, attendees } : {};
+  } catch { return {}; }
+}
+
+// Fills in who's invited from Microsoft 365 when the feed leaves it out.
+CAL.people = { events: [], reconnect: [] };
+async function loadPeople() {
+  if (!window.desk?.calendarPeople) return;
+  const from = new Date(Date.now() - 7 * 86400e3).toISOString(), to = new Date(Date.now() + 28 * 86400e3).toISOString();
+  const r = await window.desk.calendarPeople({ from, to }).catch(() => null);
+  if (r?.ok) { CAL.people = r.value; paintNextUp(); }
+}
+function graphFor(e) {
+  const t = +e.start;
+  return CAL.people.events.find((x) => x.uid && x.uid === e.uid && Math.abs(x.start - t) < 60e3)
+    || CAL.people.events.find((x) => Math.abs(x.start - t) < 60e3 && x.subject.trim().toLowerCase() === e.title.trim().toLowerCase());
+}
+function peopleFor(e) {
+  if (e.attendees?.length) return { organizer: e.organizer, attendees: e.attendees };
+  const g = graphFor(e);
+  return g ? { organizer: g.organizer, attendees: g.attendees } : e.organizer ? { organizer: e.organizer, attendees: [] } : null;
+}
+const RESPONSE = { accepted: ['✓', 'Accepted', 'ok'], declined: ['✕', 'Declined', 'no'], tentativelyAccepted: ['?', 'Maybe', 'maybe'], organizer: ['★', 'Organiser', 'org'], none: ['·', 'No reply yet', 'none'], notResponded: ['·', 'No reply yet', 'none'] };
+function peopleHTML(e) {
+  if (e.todoId) return '';
+  const p = peopleFor(e);
+  if (!p) {
+    const rc = CAL.people.reconnect?.[0];
+    return rc ? `<button class="ghost cal-people-connect" data-reconnect="${calEsc(rc.profile)}">See who's invited (reconnect ${calEsc(rc.email)})</button>` : '';
+  }
+  const seen = new Set();
+  const list = [];
+  if (p.organizer?.email || p.organizer?.name) { list.push({ ...p.organizer, response: 'organizer' }); seen.add((p.organizer.email || p.organizer.name).toLowerCase()); }
+  for (const a of p.attendees || []) { const k = (a.email || a.name).toLowerCase(); if (!seen.has(k)) { seen.add(k); list.push(a); } }
+  if (!list.length) return '';
+  const count = (r) => list.filter((x) => x.response === r).length;
+  const bits = [count('accepted') && `${count('accepted')} accepted`, count('declined') && `${count('declined')} declined`, count('tentativelyAccepted') && `${count('tentativelyAccepted')} maybe`].filter(Boolean);
+  return `<div class="cal-people">
+    <div class="cal-people-head">${list.length} ${list.length === 1 ? 'person' : 'people'}${bits.length ? ` · ${bits.join(', ')}` : ''}</div>
+    <div class="cal-people-list">${list.map((x) => {
+      const [ic, label, cls] = RESPONSE[x.response] || RESPONSE.none;
+      return `<div class="cal-person" title="${calEsc(x.email)} · ${label}${x.optional ? ' · optional' : ''}"><i class="r-${cls}">${ic}</i><span>${calEsc(x.name || x.email)}</span>${x.optional ? '<small>optional</small>' : ''}${x.email ? `<button class="cal-copy" data-copy="${calEsc(x.email)}" title="Copy ${calEsc(x.email)}">⧉</button>` : ''}</div>`;
+    }).join('')}</div></div>`;
+}
+
+// For Desk's MCP tools: upcoming meetings, so an assistant can join one or prepare for it.
+function listMeetings({ days = 2 } = {}) {
+  const now = new Date(), pad = (n) => String(n).padStart(2, '0');
+  const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return eventsBetween(new Date(+now - 3600e3), new Date(+now + Math.min(14, Math.max(1, +days || 2)) * 86400e3))
+    .filter((e) => !e.allDay && !e.todoId && e.end > now).slice(0, 40).map((e) => {
+      const p = peopleFor(e);
+      return {
+        title: e.title, start: local(e.start), end: local(e.end), location: e.location || '',
+        join: joinLink(e) || '',
+        organizer: p?.organizer ? `${p.organizer.name} <${p.organizer.email}>` : '',
+        attendees: (p?.attendees || []).map((a) => `${a.name || a.email}${a.email && a.name ? ` <${a.email}>` : ''}${a.response === 'declined' ? ' (declined)' : ''}`),
+        docs: typeof docsForEvent === 'function' ? docsForEvent(e).map((d) => d.title) : [],
+      };
+    });
 }
 
 // All visible events in a range, merged across accounts. The same meeting in
@@ -257,7 +329,7 @@ function onCalClick(e) {
 }
 
 // ---------- Event details ----------
-function joinLink(e) { return (`${e.location} ${e.description}`.match(JOIN_RE) || [])[0]; }
+function joinLink(e) { return (`${e.location} ${e.description}`.match(JOIN_RE) || [])[0] || (e.todoId ? undefined : graphFor(e)?.join) || undefined; }
 function showEventCard(e, rect) {
   if (!e) return;
   let card = document.getElementById('cal-card');
@@ -267,12 +339,13 @@ function showEventCard(e, rect) {
     : `${e.start.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, ${hm(e.start)} – ${hm(e.end)}`;
   const join = joinLink(e);
   let desc = e.description.replace(/_{5,}[\s\S]*$/, '').replace(JOIN_RE, '').trim().slice(0, 600);   // drop Teams boilerplate
-  if (desc === e.location.trim() || /^(microsoft teams( meeting)?|teams|zoom)$/i.test(desc)) desc = '';
+  if (desc === e.location.trim() || /^(microsoft teams( meeting)?|teams|zoom|join( the meeting| here| now)?)[:\s]*$/i.test(desc)) desc = '';
   card.innerHTML = `
     <h4>${calEsc(e.title)}</h4>
     <div class="cal-when">${when}</div>
     <div class="cal-accts">${e.feeds.map((id) => { const f = feedById(id); return `<span><i style="background:${f?.color}"></i>${calEsc(f?.name)}</span>`; }).join('')}</div>
     ${e.location ? `<div class="cal-loc">${calEsc(e.location)}</div>` : ''}
+    ${peopleHTML(e)}
     ${desc ? `<p>${calEsc(desc)}</p>` : ''}
     ${(() => { const ds = typeof docsForEvent === 'function' ? docsForEvent(e) : []; return ds.length ? `<div class="cal-docs">${ds.map((d) => `<button class="ghost" data-doc="${calEsc(d.id)}">▤ ${calEsc(d.title)}</button>`).join('')}</div>` : ''; })()}
     ${join ? `<div class="cal-join"><button class="primary" data-join="${calEsc(join)}">${typeof CALLS !== 'undefined' && CALLS.inDesk ? 'Join in Desk' : 'Join meeting'}</button>${typeof CALLS !== 'undefined' && CALLS.inDesk ? `<button class="ghost" data-joinapp="${calEsc(join)}" title="Open in the Teams or Zoom app instead">App</button>` : ''}</div>` : ''}
@@ -285,6 +358,16 @@ function showEventCard(e, rect) {
     const j = ev.target.closest('[data-join]'); if (j) { card.hidden = true; joinCall(e, j.dataset.join); }
     const ja = ev.target.closest('[data-joinapp]'); if (ja) { card.hidden = true; openExternal(ja.dataset.joinapp); }
     const dc = ev.target.closest('[data-doc]'); if (dc) { card.hidden = true; openDoc(dc.dataset.doc); }
+    const cp = ev.target.closest('[data-copy]'); if (cp) { navigator.clipboard.writeText(cp.dataset.copy); toast('Email address copied'); }
+    const rc = ev.target.closest('[data-reconnect]');
+    if (rc) {
+      card.hidden = true;
+      const profile = rc.dataset.reconnect;
+      window.desk.email.addMicrosoft({ profile, partition: profile ? `persist:desk-${profile}` : '' }).then((r) => {
+        toast(r.ok ? 'Connected. Meeting attendees will show in a moment.' : r.error);
+        if (r.ok) loadPeople();
+      });
+    }
     const done = ev.target.closest('[data-tododone]');
     if (done) { const t = TODO.items.find((x) => x.id === done.dataset.tododone); if (t) { t.done = true; t.doneAt = Date.now(); saveTodos(); paintTodos(); toast('Done'); } card.hidden = true; }
     const edit = ev.target.closest('[data-todoedit]');

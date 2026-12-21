@@ -830,3 +830,22 @@ a.todo-src:hover { color: var(--accent); }
 .pick:hover { background: rgba(255,255,255,.09); }
 .pick img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #000; border-radius: 8px; }
 .pick span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Who's in a meeting ---------- */
+.cal-card { max-height: calc(100vh - 16px); overflow: auto; }
+.cal-people { display: grid; gap: 6px; padding-top: 2px; }
+.cal-people-head { font-size: 12px; color: var(--faint); }
+.cal-people-list { display: grid; gap: 2px; max-height: 230px; overflow: auto; }
+.cal-person { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 2px; border-radius: 6px; min-width: 0; }
+.cal-person:hover { background: rgba(255,255,255,.05); }
+.cal-person span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-person small { color: var(--faint); font-size: 11px; }
+.cal-person i { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 700;
+  background: rgba(255,255,255,.08); color: var(--faint); }
+.cal-person i.r-ok { background: rgba(63,174,106,.2); color: #5fd38a; }
+.cal-person i.r-no { background: rgba(224,86,122,.2); color: #f08aa5; }
+.cal-person i.r-maybe { background: rgba(245,165,36,.2); color: #f5b74d; }
+.cal-person i.r-org { background: rgba(143,184,255,.2); color: #8fb8ff; }
+.cal-copy { visibility: hidden; flex: none; font-size: 12px; color: var(--faint); padding: 0 4px; }
+.cal-person:hover .cal-copy { visibility: visible; }
+.cal-people-connect { font-size: 12px; justify-self: start; }

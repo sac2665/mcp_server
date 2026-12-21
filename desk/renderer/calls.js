@@ -50,7 +50,7 @@ async function startNotetaker(link) {
   if (CALLS.notetaker === 'grok') {
     await navigator.clipboard.writeText(link).catch(() => {});
     const r = await window.desk.launch('Grok Bot');
-    toast(r.ok ? 'Grok Bot is open, and the meeting link is copied if you want to give it to Grok Bot.' : 'Couldn’t find the Grok Bot app.');
+    toast(r.ok ? 'Grok Bot is open and the meeting link is copied. Paste it in, or ask Grok Bot to “join my meeting” (it can find it in Desk).' : 'Couldn’t find the Grok Bot app.');
   }
 }
 

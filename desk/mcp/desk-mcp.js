@@ -28,6 +28,7 @@ const offline = {
   docs: process.platform === 'darwin' && fs.existsSync(deskData) ? require('../docs').createStore(path.join(deskData, 'Docs')) : null,
   add: ({ text, top, from, start, minutes }) => new Promise((res, rej) => execFile('/usr/bin/open', [`desk://todo?text=${encodeURIComponent(text)}${top ? '&top=1' : ''}&from=${encodeURIComponent(from || 'your assistant')}${start ? `&at=${encodeURIComponent(start)}` : ''}${minutes ? `&mins=${+minutes}` : ''}`], (e) => (e ? rej(new Error('Desk isn\'t running and couldn\'t be opened.')) : res()))),
   list: async () => { throw new Error('Desk isn\'t open. Open Desk and try again.'); },
+  meetings: async () => { throw new Error('Desk isn\'t open. Open Desk and try again.'); },
   complete: async () => { throw new Error('Desk isn\'t open. Open Desk and try again.'); },
   schedule: async () => { throw new Error('Desk isn\'t open. Open Desk and try again.'); },
 };

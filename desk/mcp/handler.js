@@ -43,6 +43,11 @@ const TOOLS = [
     },
   },
   {
+    name: 'list_meetings',
+    description: "List the user's upcoming meetings from their Desk calendar: title, start and end (local time), join link (Teams, Zoom or Meet), organiser, attendees, and any crib sheets saved for it. Use it to join a meeting they mention (\"join my 3:30\"), or to prepare for one.",
+    inputSchema: { type: 'object', properties: { days: { type: 'integer', description: 'How many days ahead to look, 1 to 14 (default 2).' } } },
+  },
+  {
     name: 'save_doc',
     description: "Save a document into the user's Desk app, where they can open it from the Home screen. Use this whenever you write something they will want to read or come back to: a crib sheet or prep notes before a call or meeting, a briefing, a summary, a plan or a draft. Write it in Markdown with headings and short bullet points. If it is for a meeting, pass the meeting's title (and start time if you know it) so Desk shows it with that meeting in the calendar and opens it beside the call.",
     inputSchema: {
@@ -94,7 +99,7 @@ async function handle(msg, api) {
         protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0],
         capabilities: { tools: {} },
         serverInfo: { name: 'desk', title: 'Desk', version: '0.2.0' },
-        instructions: "Desk is the user's workspace app. Add a to-do when they ask you to; list or tick off items when asked. When you write them a document they'll want to keep (a crib sheet before a call, meeting prep, a summary), save it with save_doc so it appears in Desk, linked to the meeting if there is one.",
+        instructions: "Desk is the user's workspace app. Add a to-do when they ask you to; list or tick off items when asked. list_meetings gives their upcoming meetings with join links and attendees. When you write them a document they'll want to keep (a crib sheet before a call, meeting prep, a summary), save it with save_doc so it appears in Desk, linked to the meeting if there is one.",
       });
     case 'ping': return ok(id, {});
     case 'tools/list': return ok(id, { tools: TOOLS });
@@ -120,6 +125,13 @@ async function handle(msg, api) {
         if (params.name === 'complete_todo') {
           const r = await api.complete({ id: a.id, text: a.text });
           return ok(id, text(r.done ? `Ticked off: ${r.done}` : r.error || 'No matching to-do.', !r.done));
+        }
+        if (params.name === 'list_meetings') {
+          const ms = await api.meetings({ days: a.days });
+          return ok(id, text(ms.length ? ms.map((m) => [`- ${m.title}: ${m.start.replace('T', ' ')} to ${m.end.slice(11)}`,
+            m.join && `  Join: ${m.join}`, m.location && !m.join && `  Where: ${m.location}`, m.organizer && `  Organiser: ${m.organizer}`,
+            m.attendees.length && `  Attendees: ${m.attendees.join(', ')}`, m.docs.length && `  Crib sheets in Desk: ${m.docs.join('; ')}`].filter(Boolean).join('\n')).join('\n')
+            : 'No meetings in that time.'));
         }
         if (/_doc|_docs$/.test(params.name)) return ok(id, await docTool(params.name, a, api));
         return fail(id, -32602, `Unknown tool: ${params.name}`);

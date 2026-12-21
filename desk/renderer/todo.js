@@ -308,6 +308,7 @@ function deskTodoApi(op, a = {}) {
     addTodo(a.text, { top: !!a.top, source: { title: a.from || 'your assistant' }, at: isNaN(at) ? null : at, mins: a.minutes || null });
     return { ok: true, when: isNaN(at) ? '' : todoWhenText({ at, mins: a.minutes }) };
   }
+  if (op === 'meetings') return typeof listMeetings === 'function' ? listMeetings(a) : [];
   if (op === 'list') return openTodos().map((t) => ({ id: t.id, text: t.text, when: todoWhenText(t) }));
   if (op === 'schedule') {
     const open = openTodos(), words = String(a.text || '').toLowerCase().trim();

@@ -50,13 +50,16 @@ const push = () => notify(publicState());
 const MS = 'https://login.microsoftonline.com/organizations/oauth2/v2.0';
 const MS_REDIRECT = 'https://login.microsoftonline.com/common/oauth2/nativeclient';
 const MS_SCOPE = 'offline_access openid profile email https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/User.Read';
+// Asked for at sign-in too, but fetched with its own token, so accounts added
+// before Desk showed meeting attendees keep reading mail until reconnected.
+const MS_CAL_SCOPE = 'offline_access https://graph.microsoft.com/Calendars.Read';
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const accessTokens = new Map();   // account id -> { token, exp }
 
-async function msToken(params) {
+async function msToken(params, scope = MS_SCOPE) {
   const res = await net.fetch(`${MS}/token`, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: S.msClientId, scope: MS_SCOPE, ...params }).toString(),
+    body: new URLSearchParams({ client_id: S.msClientId, scope, ...params }).toString(),
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok || !j.access_token) throw new Error(msError(j.error_description || j.error || `HTTP ${res.status}`));
@@ -114,7 +117,7 @@ async function addMicrosoft({ partition, profile } = {}) {
   const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
   const state = b64url(crypto.randomBytes(16));
   const q = new URLSearchParams({ client_id: S.msClientId, response_type: 'code', redirect_uri: MS_REDIRECT, response_mode: 'query',
-    scope: MS_SCOPE, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account', state });
+    scope: `${MS_SCOPE} https://graph.microsoft.com/Calendars.Read`, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account', state });
   const p = await signInWindow(`${MS}/authorize?${q}`, partition);
   if (p.get('state') !== state) throw new Error('Sign-in got mixed up. Try again.');
   const j = await msToken({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: MS_REDIRECT, code_verifier: verifier });
@@ -124,6 +127,7 @@ async function addMicrosoft({ partition, profile } = {}) {
   S.accounts = S.accounts.filter((a) => a.id !== id);
   S.accounts.push({ id, type: 'microsoft', email, name: me.displayName || '', profile: profile || '', refresh: seal(j.refresh_token) });
   accessTokens.set(id, { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 });
+  calTokens.delete(id); peopleCache = { at: 0, key: '', value: null };
   save(); push();
   return email;
 }
@@ -402,4 +406,46 @@ function start({ onState, getWindow }) {
 }
 function stop() { clearInterval(timer); }
 
-module.exports = { start, stop, run, publicState, setSettings, addMicrosoft, addGmail, removeAccount, markSuggestion, _test: { triage, load: () => load(), set: (v) => { S = v; } } };
+// ---------- Who's in your meetings (Microsoft 365 calendars) ----------
+const calTokens = new Map();
+let peopleCache = { at: 0, key: '', value: null };
+async function calendarPeople({ from, to }) {
+  load();
+  const key = `${from}|${to}`;
+  if (peopleCache.value && peopleCache.key === key && Date.now() - peopleCache.at < 10 * 60e3) return peopleCache.value;
+  const events = [], reconnect = [];
+  for (const acct of S.accounts.filter((a) => a.type === 'microsoft')) {
+    try {
+      let hit = calTokens.get(acct.id);
+      if (!hit || hit.exp < Date.now() + 60e3) {
+        const j = await msToken({ grant_type: 'refresh_token', refresh_token: unseal(acct.refresh) }, MS_CAL_SCOPE);
+        if (j.refresh_token) { acct.refresh = seal(j.refresh_token); save(); }
+        hit = { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+        calTokens.set(acct.id, hit);
+      }
+      let url = `/me/calendarView?startDateTime=${encodeURIComponent(from)}&endDateTime=${encodeURIComponent(to)}&$select=iCalUId,subject,start,end,organizer,attendees,isOnlineMeeting,onlineMeeting&$top=200`;
+      for (let page = 0; url && page < 5; page++) {
+        const j = await graph(hit.token, url, { Prefer: 'outlook.timezone="UTC"' });
+        for (const e of j.value || []) {
+          events.push({
+            uid: e.iCalUId || '', subject: e.subject || '', start: Date.parse(`${e.start?.dateTime}Z`), account: acct.email,
+            join: e.onlineMeeting?.joinUrl || '',
+            organizer: { name: e.organizer?.emailAddress?.name || '', email: e.organizer?.emailAddress?.address || '' },
+            attendees: (e.attendees || []).filter((a) => a.type !== 'resource').map((a) => ({
+              name: a.emailAddress?.name || '', email: a.emailAddress?.address || '', response: a.status?.response || 'none', optional: a.type === 'optional',
+            })),
+          });
+        }
+        url = j['@odata.nextLink'];
+      }
+    } catch (e) {
+      // Signed in before Desk asked to read calendars: needs a quick reconnect.
+      reconnect.push({ email: acct.email, profile: acct.profile || '', why: e.message });
+    }
+  }
+  const value = { events, reconnect };
+  peopleCache = { at: Date.now(), key, value };
+  return value;
+}
+
+module.exports = { calendarPeople, start, stop, run, publicState, setSettings, addMicrosoft, addGmail, removeAccount, markSuggestion, _test: { triage, load: () => load(), set: (v) => { S = v; } } };

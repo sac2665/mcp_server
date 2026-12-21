@@ -146,6 +146,7 @@ const mcpApi = {
   add: ({ text, top, from, start, minutes }) => inPage('add', { text, top, from, start, minutes }),
   schedule: (a) => inPage('schedule', a),
   list: () => inPage('list'),
+  meetings: (a) => inPage('meetings', a),
   complete: (a) => inPage('complete', a),
 };
 // Requests through a tunnel (Cloudflare etc.) need the secret key; requests made
@@ -451,6 +452,7 @@ ipcMain.handle('board:reveal', (_e, p) => { if (typeof p === 'string' && path.is
 ipcMain.handle('email:state', () => email.publicState());
 ipcMain.handle('email:settings', wrap((p) => email.setSettings(p)));
 ipcMain.handle('email:add-microsoft', wrap((p) => email.addMicrosoft(p)));
+ipcMain.handle('cal:people', wrap((p) => email.calendarPeople(p)));
 ipcMain.handle('email:add-gmail', wrap((p) => email.addGmail(p)));
 ipcMain.handle('email:remove', wrap((id) => email.removeAccount(id)));
 ipcMain.handle('email:run', wrap(() => email.run()));

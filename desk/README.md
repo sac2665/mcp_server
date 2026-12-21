@@ -128,9 +128,17 @@ Grok Bot, PowerPoint, Excel, Chrome, Messages, Music and Podcasts show their rea
 - Or select text in any app and press **⌥⌘J**. It's added straight away. With nothing selected, ⌥⌘J opens the list so you can type. (⌥⌘J also opens Chrome's JavaScript console, which Desk now takes over.)
 - ⌘K, type `todo` and what to add.
 
+### Who's in a meeting
+
+Click a meeting and the card lists the organiser and everyone invited, with their reply: ✓ accepted, ✕ declined, ? maybe, · no reply yet. Click the copy button next to someone for their email address.
+
+Published calendar links often leave the guest list out. When that happens Desk asks Microsoft 365 instead, which needs one extra permission (reading your calendar). Click **See who's invited** on the meeting card and sign in to that account once. After that it just shows up.
+
 ## Let Grok Bot (or any MCP app) use your to-do list
 
 Desk runs a small MCP server on your Mac with three tools: add a to-do, list your to-dos, and tick one off. Then you can say "add calling Priya to my to-do list" in Grok Bot.
+
+It can also see your upcoming meetings (`list_meetings`: times, join links, who's invited, and any crib sheets), so "join my 3:30" or "write me a crib sheet for my next call" work too.
 
 Run `npm run mcp-config` in the desk folder. It prints what to paste into the app's MCP settings: either the URL `http://127.0.0.1:47821/mcp`, or a command and arguments. Use the URL if the app takes one; otherwise the command.
 

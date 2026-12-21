@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('desk', {
   loginItem: (on) => ipcRenderer.invoke('desk:login-item', on),
   launch: (appName) => ipcRenderer.invoke('desk:launch', appName),
   appIcon: (appName) => ipcRenderer.invoke('desk:app-icon', appName),
+  calendarPeople: (range) => ipcRenderer.invoke('cal:people', range),
   calls: {
     prepare: () => ipcRenderer.invoke('calls:prepare'),
     onPickScreen: (fn) => ipcRenderer.on('calls:pick-screen', (_e, sources) => fn(sources)),
