@@ -80,6 +80,8 @@ Things to know:
 
 Press ⌘J from anywhere, including inside Outlook or a terminal, and the list slides in from the right. Type and press Enter to add. Click a line to edit it, drag to reorder, and tick to complete. Your top five also sit on the Home screen with an add box, and from ⌘K you can type `todo call the bank` to add one without opening anything. The list is saved on your Mac.
 
+Give a to-do a time and it blocks out that slot in the calendar. Either type it in, like `Call Priya tomorrow at 10am for 5 min`, or hover a to-do and click ◷ to pick a date, time and length (5 minutes up to 2 hours; 15 if you don't say). Timed to-dos show as dashed orange blocks; click one for Done or Change time. Desk pops up a reminder when it's due. These blocks live in Desk's calendar only, not in Outlook.
+
 ## WhatsApp
 
 WhatsApp sits in the sidebar under Chat. The first time you open it, scan the QR code with your phone (WhatsApp > Settings > Linked devices > Link a device). It stays linked after that, and unread chats show as a badge.

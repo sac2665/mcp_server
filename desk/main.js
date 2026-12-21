@@ -115,6 +115,8 @@ app.on('open-url', (e, url) => {
   if (!text) { if (win && !win.isDestroyed()) { win.show(); win.webContents.send('desk:todo-quick'); } return; }
   const source = { title: u.searchParams.get('from') || 'Services menu' };
   if (u.searchParams.get('top')) source.top = true;
+  if (u.searchParams.get('at') && !isNaN(Date.parse(u.searchParams.get('at')))) source.at = Date.parse(u.searchParams.get('at'));
+  if (+u.searchParams.get('mins') > 0) source.mins = +u.searchParams.get('mins');
   if (win && !win.isDestroyed() && !win.webContents.isLoading()) sendTodo(text, source);
   else pendingTodos.push([text, source]);
   if (Notification.isSupported()) new Notification({ title: 'Added to to-do', body: text.slice(0, 120), silent: true }).show();
@@ -130,7 +132,8 @@ async function inPage(op, arg) {
   return win.webContents.executeJavaScript(`deskTodoApi(${JSON.stringify(op)}, ${JSON.stringify(arg || {})})`);
 }
 const mcpApi = {
-  add: async ({ text, top, from }) => { await inPage('add', { text, top, from }); },
+  add: ({ text, top, from, start, minutes }) => inPage('add', { text, top, from, start, minutes }),
+  schedule: (a) => inPage('schedule', a),
   list: () => inPage('list'),
   complete: (a) => inPage('complete', a),
 };

@@ -103,9 +103,10 @@ function eventsBetween(from, to) {
       else byKey.set(key, ev);
     }
   }
+  if (!CAL.hidden.has('todo') && typeof todoEvents === 'function') for (const ev of todoEvents(from, to)) byKey.set(ev.uid, ev);
   return [...byKey.values()].sort((a, b) => a.start - b.start || b.end - a.end);
 }
-function feedById(id) { return CAL.feeds.find((f) => f.id === id) || DEMO_FEEDS.find((f) => f.id === id); }
+function feedById(id) { return id === 'todo' ? TODO_FEED : CAL.feeds.find((f) => f.id === id) || DEMO_FEEDS.find((f) => f.id === id); }
 
 // ---------- Week view ----------
 function startCalendar(item, v) {
@@ -152,7 +153,8 @@ function paintCalendar(scrollToNow = false) {
   const legend = feeds.map((f) => `
     <button class="cal-chip${CAL.hidden.has(f.id) ? ' off' : ''}" data-feed="${f.id}" title="${CAL.errors[f.id] ? calEsc(CAL.errors[f.id]) : 'Show or hide'}">
       <i style="background:${f.color}"></i>${calEsc(f.name)}${CAL.errors[f.id] ? ' <b class="cal-warn">!</b>' : ''}
-    </button>`).join('');
+    </button>`).join('') + (typeof openTodos === 'function' && openTodos().some((t) => t.at) ? `
+    <button class="cal-chip${CAL.hidden.has('todo') ? ' off' : ''}" data-feed="todo" title="Show or hide timed to-dos"><i style="background:${TODO_FEED.color}"></i>To-do</button>` : '');
 
   const allDay = days.map((d) => {
     const dEnd = addDays(d, 1);
@@ -227,8 +229,8 @@ function evBlock(it) {
   const e = it.e, [c, ...more] = evColours(e);
   const w = 100 / it.cols;
   const short = it.height < 34;
-  return `<button class="cal-ev${e.end < new Date() ? ' past' : ''}" data-ev="${evRef(e)}"
-      style="top:${it.top}px;height:${Math.max(it.height - 2, 16)}px;left:calc(${it.col * w}% + 2px);width:calc(${w}% - 4px);--c:${c}">
+  return `<button class="cal-ev${e.end < new Date() ? ' past' : ''}${e.todoId ? ' cal-todo' : ''}${it.height < 22 ? ' tiny' : ''}" data-ev="${evRef(e)}"
+      style="top:${it.top}px;height:${Math.max(it.height - 2, e.todoId ? 20 : 16)}px;left:calc(${it.col * w}% + 2px);width:calc(${w}% - 4px);--c:${c}">
       <b>${calEsc(e.title)}</b>${short ? '' : `<span>${hm(e.start)} – ${hm(e.end)}${e.location ? ' · ' + calEsc(e.location) : ''}</span>`}
       ${more.length ? `<i class="cal-more">${more.map((m) => `<u style="background:${m}"></u>`).join('')}</i>` : ''}
     </button>`;
@@ -272,12 +274,19 @@ function showEventCard(e, rect) {
     <div class="cal-accts">${e.feeds.map((id) => { const f = feedById(id); return `<span><i style="background:${f?.color}"></i>${calEsc(f?.name)}</span>`; }).join('')}</div>
     ${e.location ? `<div class="cal-loc">${calEsc(e.location)}</div>` : ''}
     ${desc ? `<p>${calEsc(desc)}</p>` : ''}
-    ${join ? `<button class="primary" data-join="${calEsc(join)}">Join meeting</button>` : ''}`;
+    ${join ? `<button class="primary" data-join="${calEsc(join)}">Join meeting</button>` : ''}
+    ${e.todoId ? `<div class="cal-todo-btns"><button class="primary" data-tododone="${calEsc(e.todoId)}">Done</button><button class="ghost" data-todoedit="${calEsc(e.todoId)}">Change time</button></div>` : ''}`;
   card.hidden = false;
   const x = Math.min(rect.right + 8, innerWidth - 340), y = Math.min(rect.top, innerHeight - card.offsetHeight - 16);
   card.style.left = (x < rect.right ? Math.max(8, rect.left - 340) : x) + 'px';
   card.style.top = Math.max(8, y) + 'px';
-  card.onclick = (ev) => { const j = ev.target.closest('[data-join]'); if (j) { openExternal(j.dataset.join); card.hidden = true; } };
+  card.onclick = (ev) => {
+    const j = ev.target.closest('[data-join]'); if (j) { openExternal(j.dataset.join); card.hidden = true; }
+    const done = ev.target.closest('[data-tododone]');
+    if (done) { const t = TODO.items.find((x) => x.id === done.dataset.tododone); if (t) { t.done = true; t.doneAt = Date.now(); saveTodos(); paintTodos(); toast('Done'); } card.hidden = true; }
+    const edit = ev.target.closest('[data-todoedit]');
+    if (edit) { card.hidden = true; toggleTodo(true); const row = drawer.querySelector(`.todo-row[data-id="${edit.dataset.todoedit}"]`); const t = TODO.items.find((x) => x.id === edit.dataset.todoedit); if (row && t) editWhen(row, t); }
+  };
 }
 document.addEventListener('mousedown', (e) => {
   const card = document.getElementById('cal-card');

@@ -675,7 +675,7 @@ function renderPalette() {
 
   if (q && !split && /^(todo|to-do|task)\b/i.test(q)) {
     const text = q.replace(/^(todo|to-do|task)[:\s]*/i, '');
-    if (text) rows.push({ sec: 'To-do', html: `<span class="glyph">✓</span><span class="p-label">Add to-do: “${esc(text)}”</span><span class="p-sub">↵</span>`, run: () => { addTodo(text); toast('Added to your to-do list'); } });
+    if (text) rows.push({ sec: 'To-do', html: `<span class="glyph">✓</span><span class="p-label">Add to-do: “${esc(text)}”</span><span class="p-sub">↵</span>`, run: () => { addTodo(text, { parse: true }); toast('Added to your to-do list'); } });
   }
   if (q && !split) {
     const looksUrl = /^https?:\/\//i.test(q) || (/^[^\s]+\.[a-z]{2,}(\/\S*)?$/i.test(q));
@@ -936,7 +936,7 @@ if (window.desk) {
   });
   window.desk.onDockRatio?.((r) => { S.dockRatio = r; persist(); });
   window.desk.codes?.onCode(gotCode);
-  window.desk.onAddTodo?.(({ text, source }) => { addTodo(text, { source, top: !!source?.top }); toast(`Added to to-do: ${text.length > 50 ? text.slice(0, 50) + '…' : text}`); });
+  window.desk.onAddTodo?.(({ text, source }) => { addTodo(text, { source, top: !!source?.top, at: source?.at, mins: source?.mins }); toast(`Added to to-do: ${text.length > 50 ? text.slice(0, 50) + '…' : text}`); });
   window.desk.onTodoQuick?.(() => { toggleTodo(true); });
   window.desk.onPermission?.((which) => permissionHelp(which, { name: 'Desk' }));
   if (S.codes && window.desk.platform === 'darwin') setTimeout(() => startCodes(), 1500);

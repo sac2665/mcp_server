@@ -13,6 +13,8 @@ const TOOLS = [
         text: { type: 'string', description: 'The to-do, as a short action.' },
         due: { type: 'string', description: 'Optional: when it is due, e.g. "Friday" or "3 Jan".' },
         top: { type: 'boolean', description: 'Optional: put it at the top of the list.' },
+        start: { type: 'string', description: 'Optional: when to do it, as a local date and time, e.g. "2026-12-22T14:30". It then appears in their calendar.' },
+        minutes: { type: 'integer', description: 'Optional: how long it takes, in minutes (default 15 when a start is given).' },
       },
       required: ['text'],
     },
@@ -21,6 +23,15 @@ const TOOLS = [
     name: 'list_todos',
     description: "List the open items on the user's to-do list in Desk, in their order, with ids.",
     inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'schedule_todo',
+    description: "Give an existing to-do a time slot so it shows in the user's calendar. Pass the id from list_todos (or words from it), a start time and optionally minutes.",
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, text: { type: 'string' }, start: { type: 'string', description: 'Local date and time, e.g. "2026-12-22T14:30".' }, minutes: { type: 'integer' } },
+      required: ['start'],
+    },
   },
   {
     name: 'complete_todo',
@@ -36,7 +47,7 @@ const ok = (id, result) => ({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
 
-// api: { add({text,due,top}), list(), complete({id,text}) }, each async.
+// api: { add, list, complete, schedule }, each async.
 let client = '';   // the app that last connected, e.g. "Grok Bot", shown as where a to-do came from
 async function handle(msg, api) {
   if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return msg && 'id' in msg ? fail(msg.id ?? null, -32600, 'Invalid request') : null;
@@ -60,12 +71,17 @@ async function handle(msg, api) {
           const t = String(a.text || '').replace(/\s+/g, ' ').trim();
           if (!t) return ok(id, text('No to-do text given.', true));
           const full = a.due ? `${t} (by ${String(a.due).trim()})` : t;
-          await api.add({ text: full, top: !!a.top, from: client || 'your assistant' });
-          return ok(id, text(`Added to the to-do list: ${full}`));
+          const r = await api.add({ text: full, top: !!a.top, start: a.start, minutes: a.minutes, from: client || 'your assistant' });
+          return ok(id, text(`Added to the to-do list: ${full}${r?.when ? ` (in the calendar ${r.when})` : ''}`));
         }
         if (params.name === 'list_todos') {
           const items = await api.list();
-          return ok(id, text(items.length ? items.map((t, i) => `${i + 1}. ${t.text} [id: ${t.id}]`).join('\n') : 'The to-do list is empty.'));
+          return ok(id, text(items.length ? items.map((t, i) => `${i + 1}. ${t.text}${t.when ? ` (${t.when})` : ''} [id: ${t.id}]`).join('\n') : 'The to-do list is empty.'));
+        }
+        if (params.name === 'schedule_todo') {
+          if (isNaN(Date.parse(a.start))) return ok(id, text('start must be a date and time like 2026-12-22T14:30.', true));
+          const r = await api.schedule({ id: a.id, text: a.text, start: a.start, minutes: a.minutes });
+          return ok(id, text(r.scheduled ? `Scheduled: ${r.scheduled}` : r.error || 'No matching to-do.', !r.scheduled));
         }
         if (params.name === 'complete_todo') {
           const r = await api.complete({ id: a.id, text: a.text });

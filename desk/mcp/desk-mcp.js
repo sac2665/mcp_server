@@ -20,9 +20,10 @@ function post(body) {
 
 // When Desk isn't running.
 const offline = {
-  add: ({ text, top, from }) => new Promise((res, rej) => execFile('/usr/bin/open', [`desk://todo?text=${encodeURIComponent(text)}${top ? '&top=1' : ''}&from=${encodeURIComponent(from || 'your assistant')}`], (e) => (e ? rej(new Error('Desk isn\'t running and couldn\'t be opened.')) : res()))),
+  add: ({ text, top, from, start, minutes }) => new Promise((res, rej) => execFile('/usr/bin/open', [`desk://todo?text=${encodeURIComponent(text)}${top ? '&top=1' : ''}&from=${encodeURIComponent(from || 'your assistant')}${start ? `&at=${encodeURIComponent(start)}` : ''}${minutes ? `&mins=${+minutes}` : ''}`], (e) => (e ? rej(new Error('Desk isn\'t running and couldn\'t be opened.')) : res()))),
   list: async () => { throw new Error('Desk isn\'t open. Open Desk and try again.'); },
   complete: async () => { throw new Error('Desk isn\'t open. Open Desk and try again.'); },
+  schedule: async () => { throw new Error('Desk isn\'t open. Open Desk and try again.'); },
 };
 
 let buf = '';
