@@ -286,22 +286,30 @@ async function run() {
   running = true; push();
   const now = Date.now();
   const fresh = [];
+  const aiReady = S.ai.enabled && !!S.anthropicKey;
+  // The first time Claude is set up, look back two weeks once; after that, two days.
+  const backfill = aiReady && !S.backfillDone;
+  const window = backfill ? 14 * DAY : 2 * DAY;
+  S.aiSent = S.aiSent || {};
   for (const acct of S.accounts) {
-    const since = new Date(acct.lastOk ? Math.min(acct.lastOk - 2 * 3600e3, now - DAY) : now - 30 * DAY);
+    let start = acct.lastOk ? Math.min(acct.lastOk - 2 * 3600e3, now - DAY) : now - 30 * DAY;
+    if (backfill) start = Math.min(start, now - 14 * DAY);
     let got;
     try {
-      got = acct.type === 'microsoft' ? await fetchMicrosoft(acct, since) : await fetchGmail(acct, since);
+      got = acct.type === 'microsoft' ? await fetchMicrosoft(acct, new Date(start)) : await fetchGmail(acct, new Date(start));
       acct.error = ''; acct.lastOk = now;
     } catch (e) { acct.error = e.message || String(e); continue; }
     for (const m of got.messages) {
       m.replied = (got.sent.get(m.thread) || 0) > +m.date;
-      if (S.seen[m.key]) continue;
+      const isNew = !S.seen[m.key];
       S.seen[m.key] = +m.date;
       if (looksLikeDelivery(m.subject)) {
-        S.deliveries.push({ ...extract({ from: m.from, subject: m.subject, date: m.date, text: m.text, links: m.links }), date: +m.date, msg: m.key });
-      } else if (!m.replied && now - m.date < 2 * DAY && m.from.address.toLowerCase() !== acct.email.toLowerCase()) {
-        fresh.push(m);
+        if (isNew) S.deliveries.push({ ...extract({ from: m.from, subject: m.subject, date: m.date, text: m.text, links: m.links }), date: +m.date, msg: m.key });
+        continue;
       }
+      if (aiReady && !S.aiSent[m.key] && !m.replied && now - m.date < window
+          && m.from.address.toLowerCase() !== acct.email.toLowerCase()
+          && !S.suggestions.some((x) => x.account === m.account && x.thread && x.thread === m.thread)) fresh.push(m);
     }
     // A suggestion goes away by itself once you've replied in that conversation.
     for (const s of S.suggestions) {
@@ -310,15 +318,17 @@ async function run() {
   }
   // Tidy up old records.
   for (const [k, t] of Object.entries(S.seen)) if (now - t > 40 * DAY) delete S.seen[k];
+  for (const [k, t] of Object.entries(S.aiSent)) if (now - t > 40 * DAY) delete S.aiSent[k];
   S.deliveries = S.deliveries.filter((d) => now - d.date < 35 * DAY);
   S.suggestions = S.suggestions.filter((s) => s.state === 'new' || now - s.created < 14 * DAY);
 
   const added = [];
-  if (S.ai.enabled && S.anthropicKey && fresh.length) {
+  if (aiReady) {
     try {
       fresh.sort((a, b) => a.date - b.date);
       for (let i = 0; i < fresh.length; i += 25) {
-        for (const t of await triage(fresh.slice(i, i + 25))) {
+        const batch = fresh.slice(i, i + 25);
+        for (const t of await triage(batch)) {
           const e = t.email;
           const s = {
             id: crypto.randomBytes(5).toString('hex'), task: t.task.trim(), why: t.why, due: t.due, priority: t.priority,
@@ -328,8 +338,11 @@ async function run() {
           S.suggestions.push(s);
           if (S.ai.autoAdd) added.push(s);
         }
+        for (const e of batch) S.aiSent[e.key] = +e.date;
+        save();
       }
       S.aiError = '';
+      if (backfill && S.accounts.every((a) => !a.error)) S.backfillDone = true;
     } catch (e) { S.aiError = aiErrorText(e); }
   }
   S.lastRun = now; running = false;
