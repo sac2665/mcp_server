@@ -11,7 +11,9 @@ const { app, safeStorage, net, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { extract, looksLikeDelivery, htmlToText, group } = require('./deliveries');
+const { extract, isDeliveryEmail, htmlToText, group } = require('./deliveries');
+// Bump when the delivery rules change, so the last 30 days get looked at again.
+const DELIVERY_RULES = 2;
 
 const DAY = 86400e3;
 const CHECK_EVERY = 15 * 60e3;
@@ -129,7 +131,7 @@ async function addMicrosoft({ partition, profile } = {}) {
 async function fetchMicrosoft(acct, since) {
   const token = await msAccess(acct);
   const filter = encodeURIComponent(`receivedDateTime ge ${since.toISOString()}`);
-  let url = `/me/mailFolders/inbox/messages?$filter=${filter}&$orderby=receivedDateTime%20desc&$top=50&$select=id,subject,from,receivedDateTime,body,webLink,conversationId`;
+  let url = `/me/mailFolders/inbox/messages?$filter=${filter}&$orderby=receivedDateTime%20desc&$top=50&$select=id,subject,from,receivedDateTime,body,webLink,conversationId,internetMessageId`;
   const raw = [];
   for (let page = 0; url && page < 6; page++) {
     const j = await graph(token, url);
@@ -148,7 +150,7 @@ async function fetchMicrosoft(acct, since) {
     messages: raw.map((m) => {
       const html = m.body?.contentType === 'html' ? m.body.content || '' : '';
       return {
-        key: `ms:${m.id}`, account: acct.id, accountEmail: acct.email, profile: acct.profile,
+        key: `ms:${m.id}`, mid: m.internetMessageId || '', html, account: acct.id, accountEmail: acct.email, profile: acct.profile,
         from: { name: m.from?.emailAddress?.name || '', address: m.from?.emailAddress?.address || '' },
         subject: m.subject || '', date: new Date(m.receivedDateTime), thread: m.conversationId,
         text: html ? htmlToText(html) : m.body?.content || '', links: linksIn(html), link: m.webLink || '',
@@ -182,14 +184,27 @@ async function fetchGmail(acct, since) {
   const { simpleParser } = require('mailparser');
   const c = imapClient(acct.email, unseal(acct.pass));
   await c.connect();
-  const raw = [], sent = new Map();
+  const raw = [], extra = [], sent = new Map();
   try {
     let lock = await c.getMailboxLock('INBOX');
     try {
       const uids = (await c.search({ since }, { uid: true })) || [];
       if (uids.length) for await (const m of c.fetch(uids.slice(-250), { uid: true, threadId: true, source: { maxLength: 250000 } }, { uid: true })) raw.push(m);
     } finally { lock.release(); }
-    const sentBox = (await c.list()).find((b) => b.specialUse === '\\Sent')?.path;
+    const boxes = await c.list();
+    // Order emails that skipped the inbox (archived, filtered, or in the
+    // Purchases tab) are only used for deliveries.
+    const allBox = boxes.find((b) => b.specialUse === '\\All')?.path;
+    if (allBox) {
+      lock = await c.getMailboxLock(allBox);
+      try {
+        const days = Math.max(1, Math.ceil((Date.now() - since) / DAY));
+        const q = `newer_than:${days}d -in:inbox (category:purchases OR subject:(order OR dispatched OR shipped OR delivery OR delivered OR parcel OR arriving))`;
+        const uids = (await c.search({ gmraw: q }, { uid: true }).catch(() => [])) || [];
+        if (uids.length) for await (const m of c.fetch(uids.slice(-150), { uid: true, threadId: true, source: { maxLength: 250000 } }, { uid: true })) extra.push(m);
+      } finally { lock.release(); }
+    }
+    const sentBox = boxes.find((b) => b.specialUse === '\\Sent')?.path;
     if (sentBox) {
       lock = await c.getMailboxLock(sentBox);
       try {
@@ -201,12 +216,12 @@ async function fetchGmail(acct, since) {
     }
   } finally { await c.logout().catch(() => {}); }
   const messages = [];
-  for (const m of raw) {
+  for (const m of [...raw, ...extra.map((x) => ({ ...x, deliveryOnly: true }))]) {
     try {
       const p = await simpleParser(m.source, { skipImageLinks: true, skipTextToHtml: true });
       const html = p.html || '';
       messages.push({
-        key: `gm:${acct.email}:${m.uid}`, account: acct.id, accountEmail: acct.email, profile: '',
+        key: `gm:${acct.email}:${m.deliveryOnly ? 'all:' : ''}${m.uid}`, mid: p.messageId || '', html, deliveryOnly: !!m.deliveryOnly, account: acct.id, accountEmail: acct.email, profile: '',
         from: p.from?.value?.[0] || { name: '', address: '' }, subject: p.subject || '', date: p.date || new Date(), thread: m.threadId,
         text: p.text && p.text.trim().length > 40 ? p.text : htmlToText(html), links: linksIn(html),
         link: p.messageId ? `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(acct.email)}#search/rfc822msgid%3A${encodeURIComponent(p.messageId.replace(/[<>]/g, ''))}` : 'https://mail.google.com/',
@@ -291,22 +306,28 @@ async function run() {
   const backfill = aiReady && !S.backfillDone;
   const window = backfill ? 14 * DAY : 2 * DAY;
   S.aiSent = S.aiSent || {};
+  // New delivery rules: read the last 30 days again from scratch.
+  if (S.deliveryRules !== DELIVERY_RULES) S.deliveries = [];
   for (const acct of S.accounts) {
-    let start = acct.lastOk ? Math.min(acct.lastOk - 2 * 3600e3, now - DAY) : now - 30 * DAY;
+    let start = acct.lastOk && S.deliveryRules === DELIVERY_RULES ? Math.min(acct.lastOk - 2 * 3600e3, now - DAY) : now - 30 * DAY;
     if (backfill) start = Math.min(start, now - 14 * DAY);
     let got;
     try {
       got = acct.type === 'microsoft' ? await fetchMicrosoft(acct, new Date(start)) : await fetchGmail(acct, new Date(start));
       acct.error = ''; acct.lastOk = now;
     } catch (e) { acct.error = e.message || String(e); continue; }
+    const known = new Set(S.deliveries.flatMap((d) => [d.msg, d.mid]).filter(Boolean));
     for (const m of got.messages) {
       m.replied = (got.sent.get(m.thread) || 0) > +m.date;
-      const isNew = !S.seen[m.key];
-      S.seen[m.key] = +m.date;
-      if (looksLikeDelivery(m.subject)) {
-        if (isNew) S.deliveries.push({ ...extract({ from: m.from, subject: m.subject, date: m.date, text: m.text, links: m.links }), date: +m.date, msg: m.key });
+      if (isDeliveryEmail(m)) {
+        if (!known.has(m.key) && !(m.mid && known.has(m.mid))) {
+          known.add(m.key); if (m.mid) known.add(m.mid);
+          S.deliveries.push({ ...extract(m), date: +m.date, msg: m.key, mid: m.mid });
+        }
         continue;
       }
+      if (m.deliveryOnly) continue;
+      S.seen[m.key] = +m.date;
       if (aiReady && !S.aiSent[m.key] && !m.replied && now - m.date < window
           && m.from.address.toLowerCase() !== acct.email.toLowerCase()
           && !S.suggestions.some((x) => x.account === m.account && x.thread && x.thread === m.thread)) fresh.push(m);
@@ -316,6 +337,7 @@ async function run() {
       if (s.state === 'new' && s.account === acct.id && (got.sent.get(s.thread) || 0) > s.date) s.state = 'replied';
     }
   }
+  if (S.accounts.every((a) => !a.error)) S.deliveryRules = DELIVERY_RULES;
   // Tidy up old records.
   for (const [k, t] of Object.entries(S.seen)) if (now - t > 40 * DAY) delete S.seen[k];
   for (const [k, t] of Object.entries(S.aiSent)) if (now - t > 40 * DAY) delete S.aiSent[k];

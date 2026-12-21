@@ -6,15 +6,27 @@ const DAY = 86400e3;
 // ---------- Is this email about a delivery? ----------
 // Subjects that only an actual order sends. A bare "delivery" isn't enough:
 // shops put "last call for Christmas delivery" in every sales email.
-const SHIP = /(dispatched|has shipped|shipped:|been shipped|is shipped|on (its|the|your) way|out for delivery|(has been|was) delivered|^delivered\b|delivered:|your (order|parcel|package|delivery|item)|order (confirm|received|placed|update|#|no\.?|number)|order\s+#?[A-Z0-9-]*\d|ordered:|thanks? (you )?for your (order|purchase)|tracking (number|info|update)|track your (order|parcel|package)|arriving (today|tomorrow|on|by|soon)|ready (for|to) (collect|collection|pick)|collect(ion)? (is )?ready|delivery (update|confirmation|scheduled|attempt)|we('ve| have) (received|dispatched|shipped)|you (sold|made a sale))/i;
+const SHIP = /(dispatched|has shipped|shipped:|been shipped|is shipped|order shipped|(has been|we've|we have) (sent|posted)|is with (royal mail|evri|dpd|dhl|ups|yodel|parcelforce|inpost|the courier|our courier)|(coming|expected|arriving|delivered) (today|tomorrow)|your .{1,30} (order|parcel|delivery) (is|has|was)|on (its|the|your) way|out for delivery|(has been|was) delivered|^delivered\b|delivered:|your (order|parcel|package|delivery|item)|order (confirm|received|placed|update|#|no\.?|number)|order\s+#?[A-Z0-9-]*\d|ordered:|thanks? (you )?for your (order|purchase)|tracking (number|info|update)|track your (order|parcel|package)|arriving (today|tomorrow|on|by|soon)|ready (for|to) (collect|collection|pick)|collect(ion)? (is )?ready|delivery (update|confirmation|scheduled|attempt)|we('ve| have) (received|dispatched|shipped)|you (sold|made a sale))/i;
 const PROMO = /(\d+\s?% off|£\d+ off|\bsale\b|\bdeals?\b|newsletter|\boffers?\b|webinar|review your|rate your|how did we do|feedback|survey|tell us what|recommended for you|back in stock|price drop|black friday|cyber monday|\bwin\b|competition|christmas|xmas|festive|last (call|chance|order date|posting)|\d+ days? (left|to go)|time (left|to order)|still time|guaranteed|in time for|gifts?\b|shop now|hurry|don'?t miss|ends (today|tonight|soon|midnight)|free (delivery|shipping|gift)|new (in|arrivals|season|collection)|limited|exclusive|treat yourself|order (now|today|by)|\bnew\b.*\bcollection\b|🎁|🚨|🎄|⏰)/i;
 function looksLikeDelivery(subject) {
   if (!subject || /^(re|fwd?|aw):/i.test(subject)) return false;
   return SHIP.test(subject) && !PROMO.test(subject);
 }
+// Shops that send order data hidden in the email (schema.org, the same thing
+// Gmail's "Happening soon" reads) are certain; otherwise go by the subject, and
+// let an order or tracking number outweigh a product name like "Gift Set".
+const TRACK_NO = /\b[A-Z]{2}\d{9}GB\b|\b1Z[0-9A-Z]{16}\b/;
+function isDeliveryEmail({ subject, text, html }) {
+  if (!subject || /^(re|fwd?|aw):/i.test(subject)) return false;
+  if (hasSchema(html)) return true;
+  if (!SHIP.test(subject)) return false;
+  if (!PROMO.test(subject)) return true;
+  return !!(findOrderId(text || '') || TRACK_NO.test(text || ''));
+}
 // Belt and braces: a real delivery also has an order number, tracking, or a
 // clear shipping status in its subject.
 function isRealDelivery(i) {
+  if (i.strong) return true;
   if (!looksLikeDelivery(i.subject)) return false;
   return !!(i.orderId || i.tracking || (i.url && /track|ship|parcel|progress/i.test(i.url)) || i.status !== 'ordered' || /order (confirm|received|placed)|thanks? (you )?for your (order|purchase)/i.test(i.subject));
 }
@@ -121,7 +133,15 @@ function htmlToText(html) {
     .replace(/&[a-z]+;/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n');
 }
 
-function extract({ from, subject, date, text, links }) {
+function extract({ from, subject, date, text, links, html }) {
+  const base = extractText({ from, subject, date, text, links });
+  const sc = fromSchema(html);
+  // Passed only because of an order or tracking number (the subject alone looked like a sale).
+  if (!sc) return looksLikeDelivery(subject) ? base : { ...base, strong: !!(base.orderId || base.tracking) };
+  if (sc.merchant) sc.merchant = cleanMerchant(sc.merchant, '');
+  return { ...base, ...sc, strong: true };
+}
+function extractText({ from, subject, date, text, links }) {
   let merchant = cleanMerchant(from?.name, from?.address);
   const all = `${subject}\n${text}`;
   const tr = findTracking(all, links);
@@ -139,6 +159,52 @@ function extract({ from, subject, date, text, links }) {
     orderId: findOrderId(all),
     ...tr,
   };
+}
+
+// ---------- Order data hidden in the email (schema.org) ----------
+const SCHEMA_TYPES = /^(ParcelDelivery|Order)$/;
+function hasSchema(html) {
+  return /"@type"\s*:\s*"(?:https?:\/\/schema\.org\/)?(ParcelDelivery|Order)"|itemtype=["']https?:\/\/schema\.org\/(ParcelDelivery|Order)["']/i.test(String(html || ''));
+}
+const nameOf = (x) => (typeof x === 'string' ? x : x?.name || '');
+const STATUS_OF = (s) => {
+  s = String(s || '').replace(/^.*\//, '');
+  if (/Delivered/i.test(s)) return 'delivered';
+  if (/OutForDelivery|PickupAvailable/i.test(s)) return 'out';
+  if (/InTransit|Shipped|Dispatched/i.test(s)) return 'shipped';
+  return s ? 'ordered' : '';
+};
+function fromSchema(html) {
+  const found = [];
+  const walk = (j) => {
+    if (!j || typeof j !== 'object') return;
+    if (Array.isArray(j)) return j.forEach(walk);
+    if (j['@graph']) walk(j['@graph']);
+    const t = [].concat(j['@type'] || []).map(String).find((x) => SCHEMA_TYPES.test(x));
+    if (t) found.push({ type: t, j });
+  };
+  for (const m of String(html || '').matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try { walk(JSON.parse(m[1].trim().replace(/^<!--|-->$/g, ''))); } catch { /* bad JSON in the email */ }
+  }
+  if (!found.length) return hasSchema(html) ? {} : null;
+  const out = {};
+  for (const { type, j } of found) {
+    const order = type === 'Order' ? j : j.partOfOrder || {};
+    const del = type === 'ParcelDelivery' ? j : [].concat(j.orderDelivery || [])[0] || {};
+    const items = [].concat(del.itemShipped || [], [].concat(order.acceptedOffer || []).map((o) => o.itemOffered || o), order.orderedItem || []).map(nameOf).filter(Boolean);
+    out.item = out.item || (items.length > 1 ? `${items.length} items` : items[0]) || '';
+    out.merchant = out.merchant || nameOf(order.merchant || order.seller || order.broker);
+    out.orderId = out.orderId || String(order.orderNumber || '');
+    out.tracking = out.tracking || String(del.trackingNumber || '');
+    out.url = out.url || del.trackingUrl || order.orderUrl || '';
+    out.carrier = out.carrier || nameOf(del.carrier || del.provider);
+    const eta = Date.parse(del.expectedArrivalUntil || del.expectedArrivalFrom || '');
+    if (!out.eta && eta) out.eta = eta;
+    const st = STATUS_OF(del.deliveryStatus?.name || del.deliveryStatus || order.orderStatus) || (type === 'ParcelDelivery' ? 'shipped' : '');
+    if (st && (!out.status || RANK[st] > RANK[out.status])) out.status = st;
+  }
+  for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+  return out;
 }
 
 // ---------- Putting it together ----------
@@ -165,4 +231,4 @@ function group(infos) {
   }).sort((a, b) => (a.status === 'delivered') - (b.status === 'delivered') || (a.eta || 9e15) - (b.eta || 9e15));
 }
 
-module.exports = { extract, looksLikeDelivery, isRealDelivery, htmlToText, group };
+module.exports = { extract, looksLikeDelivery, isDeliveryEmail, isRealDelivery, fromSchema, htmlToText, group };
