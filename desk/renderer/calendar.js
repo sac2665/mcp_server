@@ -274,14 +274,17 @@ function showEventCard(e, rect) {
     <div class="cal-accts">${e.feeds.map((id) => { const f = feedById(id); return `<span><i style="background:${f?.color}"></i>${calEsc(f?.name)}</span>`; }).join('')}</div>
     ${e.location ? `<div class="cal-loc">${calEsc(e.location)}</div>` : ''}
     ${desc ? `<p>${calEsc(desc)}</p>` : ''}
-    ${join ? `<button class="primary" data-join="${calEsc(join)}">Join meeting</button>` : ''}
+    ${(() => { const ds = typeof docsForEvent === 'function' ? docsForEvent(e) : []; return ds.length ? `<div class="cal-docs">${ds.map((d) => `<button class="ghost" data-doc="${calEsc(d.id)}">▤ ${calEsc(d.title)}</button>`).join('')}</div>` : ''; })()}
+    ${join ? `<div class="cal-join"><button class="primary" data-join="${calEsc(join)}">${typeof CALLS !== 'undefined' && CALLS.inDesk ? 'Join in Desk' : 'Join meeting'}</button>${typeof CALLS !== 'undefined' && CALLS.inDesk ? `<button class="ghost" data-joinapp="${calEsc(join)}" title="Open in the Teams or Zoom app instead">App</button>` : ''}</div>` : ''}
     ${e.todoId ? `<div class="cal-todo-btns"><button class="primary" data-tododone="${calEsc(e.todoId)}">Done</button><button class="ghost" data-todoedit="${calEsc(e.todoId)}">Change time</button></div>` : ''}`;
   card.hidden = false;
   const x = Math.min(rect.right + 8, innerWidth - 340), y = Math.min(rect.top, innerHeight - card.offsetHeight - 16);
   card.style.left = (x < rect.right ? Math.max(8, rect.left - 340) : x) + 'px';
   card.style.top = Math.max(8, y) + 'px';
   card.onclick = (ev) => {
-    const j = ev.target.closest('[data-join]'); if (j) { openExternal(j.dataset.join); card.hidden = true; }
+    const j = ev.target.closest('[data-join]'); if (j) { card.hidden = true; joinCall(e, j.dataset.join); }
+    const ja = ev.target.closest('[data-joinapp]'); if (ja) { card.hidden = true; openExternal(ja.dataset.joinapp); }
+    const dc = ev.target.closest('[data-doc]'); if (dc) { card.hidden = true; openDoc(dc.dataset.doc); }
     const done = ev.target.closest('[data-tododone]');
     if (done) { const t = TODO.items.find((x) => x.id === done.dataset.tododone); if (t) { t.done = true; t.doneAt = Date.now(); saveTodos(); paintTodos(); toast('Done'); } card.hidden = true; }
     const edit = ev.target.closest('[data-todoedit]');
@@ -309,14 +312,14 @@ function paintNextUp() {
     const join = joinLink(e);
     return `<button class="nu" data-ev="${evRef(e)}" style="--c:${evColours(e)[0]}">
       <span class="nu-time">${live ? 'Now' : day + hm(e.start)}</span><span class="nu-title">${calEsc(e.title)}</span>
-      ${join ? `<span class="nu-join" data-join="${calEsc(join)}">Join</span>` : ''}</button>`;
+      ${typeof docsForEvent === 'function' && docsForEvent(e).length ? '<span class="nu-doc" title="Has a crib sheet">▤</span>' : ''}${join ? `<span class="nu-join" data-join="${calEsc(join)}">Join</span>` : ''}</button>`;
   }).join('');
 }
 document.addEventListener('click', (e) => {
   const nu = e.target.closest('#next-up [data-ev]');
   if (!nu) return;
   const j = e.target.closest('[data-join]');
-  if (j) openExternal(j.dataset.join);
+  if (j) joinCall(calIndex[+nu.dataset.ev], j.dataset.join);
   else showEventCard(calIndex[+nu.dataset.ev], nu.getBoundingClientRect());
 });
 
@@ -333,11 +336,14 @@ function openCalSettings() {
     const mails = (typeof S !== 'undefined' ? S.apps : []).filter((a) => a.profile);
     (mails.length ? mails : [{ name: 'Work' }]).forEach((m, i) => draft.push({ id: 'f' + Math.random().toString(36).slice(2, 8), name: m.name, url: '', color: m.color || CAL_COLOURS[i % CAL_COLOURS.length] }));
   }
+  const mailApps = (typeof S !== 'undefined' ? S.apps : []).filter((a) => a.profile);
+  const mailOpts = (f) => `<option value="">Calls: match by name</option>${mailApps.map((m) => `<option value="${calEsc(m.profile)}"${f.profile === m.profile ? ' selected' : ''}>Calls: ${calEsc(m.name)}</option>`).join('')}`;
   const row = (f) => `
     <div class="cal-row" data-id="${f.id}">
       <input type="color" value="${f.color}" name="color" title="Colour">
       <input name="name" value="${calEsc(f.name)}" placeholder="Account name">
       <input name="url" value="${calEsc(f.url)}" placeholder="Published ICS link (https://outlook.office365.com/owa/calendar/…/calendar.ics)">
+      <select name="profile" title="Teams calls from this calendar open signed in as">${mailOpts(f)}</select>
       <button type="button" class="pbtn" data-rm title="Remove">×</button>
     </div>`;
   ov.innerHTML = `
@@ -364,6 +370,7 @@ function openCalSettings() {
     CAL.feeds = [...form.querySelectorAll('.cal-row')].map((r) => ({
       id: r.dataset.id, name: r.querySelector('[name=name]').value.trim() || 'Calendar',
       url: r.querySelector('[name=url]').value.trim(), color: r.querySelector('[name=color]').value,
+      profile: r.querySelector('[name=profile]')?.value || '',
     })).filter((f) => f.url);
     CAL.texts = {}; CAL.errors = {};
     saveCal(); ov.hidden = true;

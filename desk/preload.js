@@ -6,6 +6,19 @@ contextBridge.exposeInMainWorld('desk', {
   loginItem: (on) => ipcRenderer.invoke('desk:login-item', on),
   launch: (appName) => ipcRenderer.invoke('desk:launch', appName),
   appIcon: (appName) => ipcRenderer.invoke('desk:app-icon', appName),
+  calls: {
+    prepare: () => ipcRenderer.invoke('calls:prepare'),
+    onPickScreen: (fn) => ipcRenderer.on('calls:pick-screen', (_e, sources) => fn(sources)),
+    picked: (id) => ipcRenderer.send('calls:picked', id),
+  },
+  docs: {
+    list: () => ipcRenderer.invoke('docs:list'),
+    read: (id) => ipcRenderer.invoke('docs:read', id),
+    save: (d) => ipcRenderer.invoke('docs:save', d),
+    remove: (id) => ipcRenderer.invoke('docs:remove', id),
+    reveal: (id) => ipcRenderer.invoke('docs:reveal', id),
+    onChanged: (fn) => ipcRenderer.on('docs:changed', () => fn()),
+  },
   board: {
     saveImage: (bytes, ext) => ipcRenderer.invoke('board:save-image', bytes, ext),
     deleteFile: (href) => ipcRenderer.invoke('board:delete-file', href),

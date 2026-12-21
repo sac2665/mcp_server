@@ -1,4 +1,5 @@
-// Desk's MCP tools, so assistants like Grok Bot can manage your to-do list.
+// Desk's MCP tools, so assistants like Grok Bot can manage your to-do list
+// and save documents (crib sheets, meeting prep, summaries) into Desk.
 // Shared by the local HTTP endpoint (main.js) and the stdio bridge (desk-mcp.js).
 'use strict';
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -41,13 +42,46 @@ const TOOLS = [
       properties: { id: { type: 'string' }, text: { type: 'string', description: 'Words from the to-do, if you have no id.' } },
     },
   },
+  {
+    name: 'save_doc',
+    description: "Save a document into the user's Desk app, where they can open it from the Home screen. Use this whenever you write something they will want to read or come back to: a crib sheet or prep notes before a call or meeting, a briefing, a summary, a plan or a draft. Write it in Markdown with headings and short bullet points. If it is for a meeting, pass the meeting's title (and start time if you know it) so Desk shows it with that meeting in the calendar and opens it beside the call.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'A short title, e.g. "Crib sheet: Simon Hudson interview".' },
+        content: { type: 'string', description: 'The document, in Markdown.' },
+        meeting: { type: 'string', description: 'Optional: the title of the calendar meeting it is for, as it appears in their calendar.' },
+        meeting_start: { type: 'string', description: 'Optional: the meeting start as a local date and time, e.g. "2026-12-21T15:30".' },
+      },
+      required: ['title', 'content'],
+    },
+  },
+  {
+    name: 'list_docs',
+    description: "List the documents saved in the user's Desk app, newest first, with ids.",
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'read_doc',
+    description: "Read a document saved in Desk. Pass its id from list_docs, or words from its title.",
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' } } },
+  },
+  {
+    name: 'update_doc',
+    description: "Change a document saved in Desk: replace its content, or add to the end with append true (e.g. notes after a call). Pass its id from list_docs, or words from its title.",
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, title: { type: 'string' }, content: { type: 'string', description: 'Markdown.' }, append: { type: 'boolean' } },
+      required: ['content'],
+    },
+  },
 ];
 
 const ok = (id, result) => ({ jsonrpc: '2.0', id, result });
 const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
 const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
 
-// api: { add, list, complete, schedule }, each async.
+// api: { add, list, complete, schedule } (each async) and docs (a store from docs.js).
 let client = '';   // the app that last connected, e.g. "Grok Bot", shown as where a to-do came from
 async function handle(msg, api) {
   if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return msg && 'id' in msg ? fail(msg.id ?? null, -32600, 'Invalid request') : null;
@@ -59,8 +93,8 @@ async function handle(msg, api) {
       return ok(id, {
         protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0],
         capabilities: { tools: {} },
-        serverInfo: { name: 'desk', title: 'Desk to-do list', version: '0.1.0' },
-        instructions: "Manages the user's to-do list in their Desk app. Add a to-do when they ask you to; list or tick off items when asked.",
+        serverInfo: { name: 'desk', title: 'Desk', version: '0.2.0' },
+        instructions: "Desk is the user's workspace app. Add a to-do when they ask you to; list or tick off items when asked. When you write them a document they'll want to keep (a crib sheet before a call, meeting prep, a summary), save it with save_doc so it appears in Desk, linked to the meeting if there is one.",
       });
     case 'ping': return ok(id, {});
     case 'tools/list': return ok(id, { tools: TOOLS });
@@ -87,6 +121,7 @@ async function handle(msg, api) {
           const r = await api.complete({ id: a.id, text: a.text });
           return ok(id, text(r.done ? `Ticked off: ${r.done}` : r.error || 'No matching to-do.', !r.done));
         }
+        if (/_doc|_docs$/.test(params.name)) return ok(id, await docTool(params.name, a, api));
         return fail(id, -32602, `Unknown tool: ${params.name}`);
       } catch (e) {
         return ok(id, text(e.message || String(e), true));
@@ -96,6 +131,30 @@ async function handle(msg, api) {
     case 'prompts/list': return ok(id, { prompts: [] });
     default: return fail(id, -32601, `Method not found: ${method}`);
   }
+}
+
+async function docTool(name, a, api) {
+  const store = api.docs;
+  if (!store) return text("Desk isn't open. Open Desk and try again.", true);
+  const when = (ms) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (name === 'save_doc') {
+    if (!String(a.content || '').trim()) return text('No content given.', true);
+    if (a.meeting_start && isNaN(Date.parse(a.meeting_start))) return text('meeting_start must be a date and time like 2026-12-21T15:30.', true);
+    const d = await store.save({ title: a.title, markdown: a.content, from: client || 'your assistant', meeting: a.meeting, meetingStart: a.meeting_start });
+    return text(`Saved to Desk: "${d.title}" [id: ${d.id}]${d.meeting ? `, linked to the meeting "${d.meeting}"` : ''}.`);
+  }
+  if (name === 'list_docs') {
+    const all = await store.list();
+    return text(all.length ? all.slice(0, 50).map((d) => `- ${d.title} (${when(d.updated)}${d.meeting ? `, for "${d.meeting}"` : ''}) [id: ${d.id}]`).join('\n') : 'No documents saved in Desk yet.');
+  }
+  const d = await store.find(a.id || a.title);
+  if (!d) return text('No matching document. Use list_docs to see what is there.', true);
+  if (name === 'read_doc') return text(`# ${d.title}\n\n${(await store.read(d.id)).markdown}`);
+  if (name === 'update_doc') {
+    const u = await store.save({ id: d.id, markdown: String(a.content || ''), append: !!a.append });
+    return text(`${a.append ? 'Added to' : 'Updated'} "${u.title}".`);
+  }
+  return text(`Unknown tool: ${name}`, true);
 }
 
 module.exports = { handle, TOOLS, PORT: 47821 };

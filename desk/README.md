@@ -82,6 +82,20 @@ Press ⌘J from anywhere, including inside Outlook or a terminal, and the list s
 
 Give a to-do a time and it blocks out that slot in the calendar. Either type it in, like `Call Priya tomorrow at 10am for 5 min`, or hover a to-do and click ◷ to pick a date, time and length (5 minutes up to 2 hours; 15 if you don't say). Timed to-dos show as dashed orange blocks; click one for Done or Change time. Desk pops up a reminder when it's due. These blocks live in Desk's calendar only, not in Outlook.
 
+## Docs from your assistants
+
+When Grok Bot, Cursor or Claude writes you something worth keeping (a crib sheet before a call, meeting prep, a summary), ask it to "save it to Desk". It uses Desk's `save_doc` tool, and the doc appears in a Docs section on Home, under your to-do list. Click one to open it in a pane, like any app; Shift-click opens it beside what you're doing. ⌘K finds docs by title too.
+
+If the assistant says which meeting it's for, the doc shows on that meeting in the calendar and opens beside the call when you join. Assistants can also list, read and add to docs (for example, adding notes after the call).
+
+Each doc is a Markdown file in Desk's Docs folder (Show in Finder from any doc). You can edit a doc in Desk, or drop your own `.md` files into that folder.
+
+## Calls inside Desk
+
+Join from Next up on Home or from a meeting in the calendar, and the Teams (or Zoom or Google Meet) call opens in a Desk pane instead of the Teams app. It's signed in with the Outlook login that goes with that calendar: set this per calendar in Calendar accounts, or Desk matches the calendar's name to your mail apps. The first time, Teams may ask whether to use the app or "Continue on this browser"; pick the browser. macOS asks once for the microphone and camera, and for screen recording the first time you share your screen.
+
+If the meeting has a crib sheet, it opens beside the call. Desk also opens your notetaker: Granola (which takes notes from your Mac's audio, so it works with calls in Desk), or Grok Bot with the meeting link copied for it. Change this, or go back to joining in the Teams app, with ⌘K, "Calls". Each meeting card also has an App button to open just that one in the Teams app.
+
 ## The board on Home
 
 The space either side of the Home column is a board. With Home showing, press ⌘V and whatever you copied lands where your pointer is: text becomes a sticky note, a web address becomes a link card, and a screenshot or picture is added as a picture. You can also drag in files from Finder, or pictures and links from a browser. Double-click empty space for a new note.
@@ -201,6 +215,8 @@ Open `renderer/index.html` in a browser to click around the interface. Pages sho
 - `email.js`: connects to Microsoft 365 and Gmail, finds deliveries, asks Claude for to-dos
 - `deliveries.js`: reads order and shipping emails
 - `renderer/email-ui.js`: email accounts screen and to-do suggestions
+- `docs.js`, `renderer/docs.js`: docs saved by assistants (Markdown files), and showing them
+- `renderer/calls.js`: joining calls inside Desk, with the crib sheet and notetaker
 - `renderer/board.js`: the board on Home (notes, pictures, links and files you paste or drop)
 - `renderer/home-extras.js`: weather and deliveries cards
 - `renderer/index.html`, `renderer/styles.css`: layout and look (plain HTML, CSS and JS, no build step)

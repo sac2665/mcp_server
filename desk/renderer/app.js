@@ -61,7 +61,7 @@ if (saved.apps) {
 }
 const S = {
   apps: saved.apps || DEFAULT_APPS,
-  tabs: (saved.tabs || []).filter((t) => t.kind === 'web'),   // shells don't survive a restart
+  tabs: (saved.tabs || []).filter((t) => t.kind === 'web' || t.kind === 'doc'),   // shells don't survive a restart
   panes: [],
   focus: 0,
   mru: [],
@@ -77,8 +77,8 @@ const views = new Map();   // id -> { el, title, badge, favicon, url, loading, t
 
 function persist() {
   localStorage.setItem(STORE, JSON.stringify({
-    apps: S.apps, tabs: S.tabs.filter((t) => t.kind === 'web'), compact: S.compact, removedDefaults: [...removedDefaults], dockRatio: S.dockRatio, mailZoomSet: true, codes: S.codes, codesAsked: S.codesAsked,
-    panes: S.panes.filter((id) => find(id)?.kind === 'web' || id === 'terminal' || id === 'calendar'),
+    apps: S.apps, tabs: S.tabs.filter((t) => t.kind === 'web' || t.kind === 'doc'), compact: S.compact, removedDefaults: [...removedDefaults], dockRatio: S.dockRatio, mailZoomSet: true, codes: S.codes, codesAsked: S.codesAsked,
+    panes: S.panes.filter((id) => find(id)?.kind === 'web' || find(id)?.kind === 'doc' || id === 'terminal' || id === 'calendar'),
   }));
 }
 function find(id) { return S.apps.find((a) => a.id === id) || S.tabs.find((t) => t.id === id); }
@@ -94,6 +94,7 @@ function iconHTML(item, size = '') {
   if (item.kind === 'terminal') {
     return `<span class="icon ${size}" style="background:${bg}"><svg viewBox="0 0 20 20" width="60%" height="60%"><path d="M5 6l4 4-4 4M10.5 14H15" fill="none" stroke="#9cf0b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
   }
+  if (item.kind === 'doc') return `<span class="icon ${size}" style="background:${bg}">▤</span>`;
   if (item.kind === 'native') {
     const ic = appIcon(item);
     if (ic) return `<span class="icon ${size} app-ic" style="background:transparent"><img src="${ic}"></span>`;
@@ -131,6 +132,7 @@ function subtitle(item, v) {
     return S.codes && !DEMO ? 'Codes copy automatically' : 'Mac app';
   }
   if (item.kind === 'native') return 'Mac app';
+  if (item.kind === 'doc') return 'Doc';
   if (item.kind === 'terminal') return v?.exited ? 'Exited' : v?.title || (v ? 'Shell' : 'Built-in shell');
   if (item.kind === 'calendar') {
     try {
@@ -193,6 +195,7 @@ function ensureView(item) {
   const v = { title: '', badge: '', favicon: '', url: item.url, loading: false };
   views.set(item.id, v);
   if (item.kind === 'calendar') { v.el = document.createElement('div'); v.el.className = 'view cal-view'; $('#stage').appendChild(v.el); startCalendar(item, v); return v; }
+  if (item.kind === 'doc') { startDocView(item, v); return v; }
   if (item.kind === 'terminal') { v.el = document.createElement('div'); v.el.className = 'view term'; $('#stage').appendChild(v.el); startTerminal(item, v); return v; }
   if (DEMO) { v.el = placeholder(item); $('#stage').appendChild(v.el); return v; }
 
@@ -427,6 +430,7 @@ function openUrl(url, opts, profile) {
   const tab = { id: uid('tab-'), name: host(url) || url, kind: 'web', url, color: '#3a3a44', profile };
   S.tabs.push(tab);
   show(tab.id, opts);
+  return tab;
 }
 
 // Mac apps open docked: Desk takes the left of the screen, the app snaps into the right.
@@ -673,6 +677,7 @@ function renderPalette() {
     run: (shift) => show(it.id, { split: split || shift }),
   }));
 
+  if (!split && typeof docPaletteRows === 'function') rows.push(...docPaletteRows(q));
   if (q && !split && /^(todo|to-do|task)\b/i.test(q)) {
     const text = q.replace(/^(todo|to-do|task)[:\s]*/i, '');
     if (text) rows.push({ sec: 'To-do', html: `<span class="glyph">✓</span><span class="p-label">Add to-do: “${esc(text)}”</span><span class="p-sub">↵</span>`, run: () => { addTodo(text, { parse: true }); toast('Added to your to-do list'); } });
@@ -690,7 +695,7 @@ function renderPalette() {
 
   // Commands
   const cmds = [
-    ...(split ? [] : [{ name: 'Open to-do list', key: '⌘J', run: () => toggleTodo(true) }]),
+    ...(split ? [] : [{ name: 'Open to-do list', key: '⌘J', run: () => toggleTodo(true) }, { name: 'Docs', run: () => openDocsList() }, { name: 'Calls: join in Desk, notetaker…', run: () => openCallSettings() }]),
     { name: 'New terminal', key: '⌘E', run: (sh) => newTerminal({ split: split || sh }) },
     ...(split ? [] : [
       { name: S.panes.length > 1 ? 'Close split' : 'Split view', key: '⌘\\', run: () => toggleSplit() },

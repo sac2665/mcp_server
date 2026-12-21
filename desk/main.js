@@ -1,6 +1,6 @@
 // Desk: main process.
 // Owns the window, the global hotkey, native-app launching and popup routing.
-const { app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net, systemPreferences, nativeImage, clipboard, Notification } = require('electron');
+const { app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net, systemPreferences, nativeImage, clipboard, Notification, desktopCapturer } = require('electron');
 const os = require('os');
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -131,7 +131,18 @@ async function inPage(op, arg) {
   if (win.webContents.isLoading()) await new Promise((r) => win.webContents.once('did-finish-load', r));
   return win.webContents.executeJavaScript(`deskTodoApi(${JSON.stringify(op)}, ${JSON.stringify(arg || {})})`);
 }
+// Docs that assistants save (crib sheets, meeting prep), kept as Markdown files.
+const docs = require('./docs').createStore(path.join(app.getPath('userData'), 'Docs'));
+let docsTimer = null;
+const docsChanged = () => { clearTimeout(docsTimer); docsTimer = setTimeout(() => win?.webContents.send('docs:changed'), 150); };
+try { fs.mkdirSync(docs.dir, { recursive: true }); fs.watch(docs.dir, docsChanged); } catch { /* polled below instead */ }
+ipcMain.handle('docs:list', () => docs.list());
+ipcMain.handle('docs:read', (_e, id) => docs.read(id));
+ipcMain.handle('docs:save', (_e, d) => { const r = docs.save(d); docsChanged(); return r; });
+ipcMain.handle('docs:remove', (_e, id) => { docs.remove(id); docsChanged(); });
+ipcMain.handle('docs:reveal', (_e, id) => shell.showItemInFolder(id ? docs.read(id).file : docs.dir));
 const mcpApi = {
+  docs: { ...docs, save: (d) => { const r = docs.save(d); docsChanged(); return r; } },
   add: ({ text, top, from, start, minutes }) => inPage('add', { text, top, from, start, minutes }),
   schedule: (a) => inPage('schedule', a),
   list: () => inPage('list'),
@@ -266,12 +277,43 @@ app.on('web-contents-created', (_e, contents) => {
   attachContextMenu(contents);
   if (contents.getType() !== 'webview') return;
   forwardShortcuts(contents);
+  allowScreenSharing(contents.session);
   contents.setWindowOpenHandler(({ url, disposition }) => {
     if (disposition === 'new-window') return { action: 'allow' };
     if (win) win.webContents.send('desk:open-url', url, contents.id);
     return { action: 'deny' };
   });
 });
+
+// ---------- Calls: microphone, camera and screen sharing ----------
+ipcMain.handle('calls:prepare', async () => {
+  if (process.platform !== 'darwin') return {};
+  const out = {};
+  for (const kind of ['microphone', 'camera']) {
+    if (systemPreferences.getMediaAccessStatus(kind) === 'not-determined') await systemPreferences.askForMediaAccess(kind).catch(() => {});
+    out[kind] = systemPreferences.getMediaAccessStatus(kind);
+  }
+  return out;
+});
+// When a call asks to share the screen, Desk shows its own picker (or macOS's
+// picker on recent macOS).
+const sharingSessions = new WeakSet();
+function allowScreenSharing(ses) {
+  if (sharingSessions.has(ses)) return;
+  sharingSessions.add(ses);
+  ses.setDisplayMediaRequestHandler(async (_req, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } });
+      if (!win || win.isDestroyed()) return callback({});
+      const id = await new Promise((resolve) => {
+        ipcMain.once('calls:picked', (_e, picked) => resolve(picked));
+        win.webContents.send('calls:pick-screen', sources.filter((x) => x.name !== 'Desk').map((x) => ({ id: x.id, name: x.name, thumb: x.thumbnail.toDataURL() })));
+      });
+      const src = sources.find((x) => x.id === id);
+      callback(src ? { video: src } : {});
+    } catch { callback({}); }
+  }, { useSystemPicker: true });
+}
 
 ipcMain.handle('desk:launch', (_e, appName) => {
   if (process.platform !== 'darwin') return { ok: false, error: 'macOS only' };

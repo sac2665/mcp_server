@@ -208,6 +208,8 @@ set('CFBundleIconFile', 'desk.icns');
 set('CFBundleShortVersionString', pkg.version);
 set('NSLocationUsageDescription', 'Desk shows the weather where you are.');
 set('NSLocationWhenInUseUsageDescription', 'Desk shows the weather where you are.');
+set('NSMicrophoneUsageDescription', 'Desk uses your microphone for Teams, Zoom and Meet calls you join inside Desk.');
+set('NSCameraUsageDescription', 'Desk uses your camera for Teams, Zoom and Meet calls you join inside Desk.');
 // desk:// links, used by the "Add to Desk To-do" Quick Action below.
 run('plutil', ['-replace', 'CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLName: 'Desk', CFBundleURLSchemes: ['desk'] }]), plist]);
 
