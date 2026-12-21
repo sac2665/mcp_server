@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('desk', {
   openExternal: (url) => ipcRenderer.invoke('desk:open-external', url),
   onOpenUrl: (fn) => ipcRenderer.on('desk:open-url', (_e, url, fromId) => fn(url, fromId)),
   onSummoned: (fn) => ipcRenderer.on('desk:summoned', () => fn()),
+  onRedraw: (fn) => ipcRenderer.on('desk:redraw', () => fn()),
   swapDisplay: () => ipcRenderer.invoke('desk:swap-display'),
   popout: (url, partition) => ipcRenderer.invoke('desk:popout', url, partition),
   fetchText: (url) => ipcRenderer.invoke('desk:fetch-text', url),

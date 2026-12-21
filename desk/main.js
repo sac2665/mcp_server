@@ -12,6 +12,13 @@ const GFX_FILE = path.join(app.getPath('userData'), 'graphics.json');
 let GFX = {};
 try { GFX = JSON.parse(fs.readFileSync(GFX_FILE, 'utf8')) || {}; } catch { /* defaults */ }
 if (GFX.noGpu) app.disableHardwareAcceleration();
+// Recent Chromium stops drawing a page it thinks is covered up, and inside
+// Desk it can get that wrong (another window, the iPad over Sidecar, Desk
+// hidden and shown again), leaving a web app on a plain white screen until
+// something makes it redraw. Keep pages drawing whenever Desk is visible.
+app.commandLine.appendSwitch('disable-features', 'MacWebContentsOcclusion,CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
 ipcMain.handle('desk:graphics', () => GFX);
 ipcMain.handle('desk:set-graphics', (_e, next) => {
   GFX = { plain: !!next?.plain, noGpu: !!next?.noGpu };
@@ -109,6 +116,10 @@ function createWindow() {
   // stay loaded and it comes back instantly from the Dock or Option+Space.
   win.on('close', (e) => { if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
   followDeskResize();
+  // Belt and braces for the white screen: whenever Desk comes back to the
+  // front, ask the visible pages to redraw.
+  for (const ev of ['show', 'focus', 'restore']) win.on(ev, () => win.webContents.send('desk:redraw'));
+  screen.on('display-metrics-changed', () => win?.webContents.send('desk:redraw'));
 }
 
 // Links inside a web app: real popups (OAuth sign-in windows) stay popups,

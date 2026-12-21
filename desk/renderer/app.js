@@ -227,7 +227,7 @@ function ensureView(item) {
   wv.addEventListener('page-favicon-updated', (e) => { const f = e.favicons[0] || ''; if (f !== v.favicon) { v.favicon = f; renderNav(); } });
   wv.addEventListener('did-navigate', (e) => { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); });
   wv.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame && e.url !== v.url) { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); } });
-  wv.addEventListener('focus', () => { note(v, 'focus'); focusId(item.id); });
+  wv.addEventListener('focus', () => { note(v, 'focus'); focusId(item.id); redrawViews(); });
   watchHealth(item, v, wv);
   v.el = wv;
   $('#stage').appendChild(wv);
@@ -299,6 +299,22 @@ function setGraphics(change) {
   toast('Restarting Desk…');
   setTimeout(() => window.desk.setGraphics({ ...GFX, ...change }), 400);
 }
+// Makes visible web pages draw again by nudging their size for one frame,
+// which gives them a fresh surface. Fixes a page stuck on a white screen.
+let redrawTimer = null;
+function redrawViews() {
+  clearTimeout(redrawTimer);
+  redrawTimer = setTimeout(() => {
+    for (const id of S.panes) {
+      const el = views.get(id)?.el;
+      if (el?.tagName !== 'WEBVIEW') continue;
+      const w = el.style.width;
+      el.style.width = `calc(${w} - 1px)`;
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.width = w; }));
+    }
+  }, 120);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) redrawViews(); });
 function partitionFor(item) {
   const p = String(item.profile || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
   return p ? `persist:desk-${p}` : 'persist:desk';
@@ -853,6 +869,7 @@ function itemMenu(item, x, y) {
     if (item.kind === 'calendar') entries.push(['Calendar accounts…', () => openCalSettings()]);
     if (item.kind === 'web') entries.push(['Open in browser', () => openExternal(views.get(item.id)?.url || item.url)]);
     if (loaded && item.kind === 'web') entries.push(['Reload', () => views.get(item.id).el.reload?.()]);
+    if (loaded && item.kind === 'web') entries.push(['Redraw (if it’s blank)', () => redrawViews()]);
     if (loaded && item.kind === 'web') entries.push(['Copy a report on this app', () => copyHealthReport(item)]);
     if (item.kind === 'web') entries.push(['Sign out and reset…', () => resetProfile(item)]);
     if (loaded && !isTab) entries.push(['Unload (free memory)', () => unload(item.id)]);
@@ -1028,7 +1045,8 @@ if (window.desk) {
   window.desk.onPermission?.((which) => permissionHelp(which, { name: 'Desk' }));
   if (S.codes && window.desk.platform === 'darwin') setTimeout(() => startCodes(), 1500);
   window.desk.onShortcut((k) => { if (!$('#palette').hidden && k.key === 'k') closePalette(); else shortcut(k); });
-  window.desk.onSummoned(() => focusView());
+  window.desk.onSummoned(() => { focusView(); redrawViews(); });
+  window.desk.onRedraw?.(() => redrawViews());
 }
 
 document.body.classList.toggle('demo', DEMO);
