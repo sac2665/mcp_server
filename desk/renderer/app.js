@@ -227,7 +227,7 @@ function ensureView(item) {
   wv.addEventListener('page-favicon-updated', (e) => { const f = e.favicons[0] || ''; if (f !== v.favicon) { v.favicon = f; renderNav(); } });
   wv.addEventListener('did-navigate', (e) => { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); });
   wv.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame && e.url !== v.url) { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); } });
-  wv.addEventListener('focus', () => { note(v, 'focus'); focusId(item.id); redrawViews(); });
+  wv.addEventListener('focus', () => { note(v, 'focus'); focusId(item.id); });
   watchHealth(item, v, wv);
   v.el = wv;
   $('#stage').appendChild(wv);
