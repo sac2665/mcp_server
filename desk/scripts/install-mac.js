@@ -11,6 +11,153 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const SERVICE_SCRIPT_XML = "for t in &quot;$@&quot;; do\n  q=$(/usr/bin/osascript -l JavaScript -e 'function run(a){return encodeURIComponent(a[0])}' &quot;$t&quot;)\n  /usr/bin/open &quot;desk://todo?text=$q&quot;\ndone";
+
+// The "Add to Desk To-do" Quick Action: an Automator service that hands the
+// selected text to Desk through a desk://todo link.
+const SERVICE_INFO = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict><key>default</key><string>Add to Desk To-do</string></dict>
+			<key>NSMessage</key>
+			<string>runWorkflowAsService</string>
+			<key>NSSendTypes</key>
+			<array><string>public.utf8-plain-text</string></array>
+		</dict>
+	</array>
+</dict>
+</plist>
+`;
+const SERVICE_WORKFLOW = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AMApplicationBuild</key><string>523</string>
+	<key>AMApplicationVersion</key><string>2.10</string>
+	<key>AMDocumentVersion</key><string>2</string>
+	<key>actions</key>
+	<array>
+		<dict>
+			<key>action</key>
+			<dict>
+				<key>AMAccepts</key>
+				<dict>
+					<key>Container</key><string>List</string>
+					<key>Optional</key><true/>
+					<key>Types</key><array><string>com.apple.cocoa.string</string></array>
+				</dict>
+				<key>AMActionVersion</key><string>2.0.3</string>
+				<key>AMApplication</key><array><string>Automator</string></array>
+				<key>AMParameterProperties</key>
+				<dict>
+					<key>COMMAND_STRING</key><dict/>
+					<key>CheckedForUserDefaultShell</key><dict/>
+					<key>inputMethod</key><dict/>
+					<key>shell</key><dict/>
+					<key>source</key><dict/>
+				</dict>
+				<key>AMProvides</key>
+				<dict>
+					<key>Container</key><string>List</string>
+					<key>Types</key><array><string>com.apple.cocoa.string</string></array>
+				</dict>
+				<key>ActionBundlePath</key><string>/System/Library/Automator/Run Shell Script.action</string>
+				<key>ActionName</key><string>Run Shell Script</string>
+				<key>ActionParameters</key>
+				<dict>
+					<key>COMMAND_STRING</key>
+					<string>__SCRIPT__</string>
+					<key>CheckedForUserDefaultShell</key><true/>
+					<key>inputMethod</key><integer>1</integer>
+					<key>shell</key><string>/bin/zsh</string>
+					<key>source</key><string></string>
+				</dict>
+				<key>BundleIdentifier</key><string>com.apple.RunShellScript</string>
+				<key>CFBundleVersion</key><string>2.0.3</string>
+				<key>CanShowSelectedItemsWhenRun</key><false/>
+				<key>CanShowWhenRun</key><true/>
+				<key>Category</key><array><string>AMCategoryUtilities</string></array>
+				<key>Class Name</key><string>RunShellScriptAction</string>
+				<key>InputUUID</key><string>0D6F1F4E-7C1B-4C35-9C3E-1A2B3C4D5E61</string>
+				<key>Keywords</key><array><string>Shell</string><string>Script</string></array>
+				<key>OutputUUID</key><string>0D6F1F4E-7C1B-4C35-9C3E-1A2B3C4D5E62</string>
+				<key>UUID</key><string>0D6F1F4E-7C1B-4C35-9C3E-1A2B3C4D5E63</string>
+				<key>UnlocalizedApplications</key><array><string>Automator</string></array>
+				<key>arguments</key>
+				<dict>
+					<key>0</key>
+					<dict>
+						<key>default value</key><integer>0</integer>
+						<key>name</key><string>inputMethod</string>
+						<key>required</key><string>0</string>
+						<key>type</key><string>0</string>
+						<key>uuid</key><string>0</string>
+					</dict>
+					<key>1</key>
+					<dict>
+						<key>default value</key><string></string>
+						<key>name</key><string>source</string>
+						<key>required</key><string>0</string>
+						<key>type</key><string>0</string>
+						<key>uuid</key><string>1</string>
+					</dict>
+					<key>2</key>
+					<dict>
+						<key>default value</key><false/>
+						<key>name</key><string>CheckedForUserDefaultShell</string>
+						<key>required</key><string>0</string>
+						<key>type</key><string>0</string>
+						<key>uuid</key><string>2</string>
+					</dict>
+					<key>3</key>
+					<dict>
+						<key>default value</key><string></string>
+						<key>name</key><string>COMMAND_STRING</string>
+						<key>required</key><string>0</string>
+						<key>type</key><string>0</string>
+						<key>uuid</key><string>3</string>
+					</dict>
+					<key>4</key>
+					<dict>
+						<key>default value</key><string>/bin/sh</string>
+						<key>name</key><string>shell</string>
+						<key>required</key><string>0</string>
+						<key>type</key><string>0</string>
+						<key>uuid</key><string>4</string>
+					</dict>
+				</dict>
+				<key>isViewVisible</key><integer>1</integer>
+				<key>location</key><string>309.000000:253.000000</string>
+				<key>nibPath</key><string>/System/Library/Automator/Run Shell Script.action/Contents/Resources/Base.lproj/main.nib</string>
+			</dict>
+			<key>isViewVisible</key><integer>1</integer>
+		</dict>
+	</array>
+	<key>connectors</key><dict/>
+	<key>workflowMetaData</key>
+	<dict>
+		<key>applicationBundleIDsByPath</key><dict/>
+		<key>applicationPaths</key><array/>
+		<key>inputTypeIdentifier</key><string>com.apple.Automator.text</string>
+		<key>outputTypeIdentifier</key><string>com.apple.Automator.nothing</string>
+		<key>presentationMode</key><integer>11</integer>
+		<key>processesInput</key><integer>0</integer>
+		<key>serviceInputTypeIdentifier</key><string>com.apple.Automator.text</string>
+		<key>serviceOutputTypeIdentifier</key><string>com.apple.Automator.nothing</string>
+		<key>serviceProcessesInput</key><integer>0</integer>
+		<key>systemImageName</key><string>NSActionTemplate</string>
+		<key>useAutomaticInputType</key><integer>0</integer>
+		<key>workflowTypeIdentifier</key><string>com.apple.Automator.servicesMenu</string>
+	</dict>
+</dict>
+</plist>
+`.replace('__SCRIPT__', SERVICE_SCRIPT_XML);
+
 if (process.platform !== 'darwin') { console.error('This only works on a Mac.'); process.exit(1); }
 
 const here = path.resolve(__dirname, '..');
@@ -61,6 +208,8 @@ set('CFBundleIconFile', 'desk.icns');
 set('CFBundleShortVersionString', pkg.version);
 set('NSLocationUsageDescription', 'Desk shows the weather where you are.');
 set('NSLocationWhenInUseUsageDescription', 'Desk shows the weather where you are.');
+// desk:// links, used by the "Add to Desk To-do" Quick Action below.
+run('plutil', ['-replace', 'CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLName: 'Desk', CFBundleURLSchemes: ['desk'] }]), plist]);
 
 const iconset = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-')) + '/desk.iconset';
 fs.mkdirSync(iconset);
@@ -76,11 +225,23 @@ fs.rmSync(path.dirname(iconset), { recursive: true, force: true });
 run('codesign', ['--force', '--deep', '--sign', '-', dest]);
 try { run('touch', [dest]); run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-f', dest]); } catch {}
 
+// "Add to Desk To-do" in every app's right-click > Services menu.
+try {
+  const wf = path.join(os.homedir(), 'Library', 'Services', 'Add to Desk To-do.workflow');
+  fs.rmSync(wf, { recursive: true, force: true });
+  fs.mkdirSync(path.join(wf, 'Contents'), { recursive: true });
+  fs.writeFileSync(path.join(wf, 'Contents', 'Info.plist'), SERVICE_INFO);
+  fs.writeFileSync(path.join(wf, 'Contents', 'document.wflow'), SERVICE_WORKFLOW);
+  try { run('/System/Library/CoreServices/pbs', ['-flush']); } catch {}
+  try { run('/System/Library/CoreServices/pbs', ['-update']); } catch {}
+} catch (e) { console.warn('Couldn\'t add the Services menu item:', e.message); }
+
 console.log(`Done. Opening Desk…
 
   Desk is now in ${appsDir}. Open it any time with Spotlight (⌘Space, type Desk),
   or right-click its Dock icon > Options > Keep in Dock.
   It opens when you log in. Switch that off in the Desk menu > Open at Login.
   Updates: git pull, then quit Desk (⌘Q) and open it again. No need to rerun this.
+  In any app: select text, right-click > Services > Add to Desk To-do.
 `);
 run('open', [dest]);

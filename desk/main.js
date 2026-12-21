@@ -89,6 +89,7 @@ function createWindow() {
   });
   nativeTheme.themeSource = 'dark';
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.once('did-finish-load', () => setTimeout(flushPendingTodos, 300));
   win.once('ready-to-show', () => win.show());
   // On a Mac, the red button hides Desk rather than closing it, so your pages
   // stay loaded and it comes back instantly from the Dock or Option+Space.
@@ -101,6 +102,23 @@ function createWindow() {
 // ---------- Right-click menu ----------
 // Electron shows no menu by default. This gives every page the usual
 // Copy/Paste/links menu, plus "Add to to-do" for selected text.
+// "Add to Desk To-do" in the Services menu of any app opens desk://todo?text=…
+// (the Quick Action is made by scripts/install-mac.js). macOS can deliver it
+// before the window exists, so hold it until the page has loaded.
+const pendingTodos = [];
+function flushPendingTodos() { while (pendingTodos.length && win && !win.isDestroyed()) { const [t, s] = pendingTodos.shift(); sendTodo(t, s); } }
+app.on('open-url', (e, url) => {
+  e.preventDefault();
+  let u; try { u = new URL(url); } catch { return; }
+  if (u.protocol !== 'desk:' || u.hostname !== 'todo') return;
+  const text = (u.searchParams.get('text') || '').replace(/\s+/g, ' ').trim();
+  if (!text) { if (win && !win.isDestroyed()) { win.show(); win.webContents.send('desk:todo-quick'); } return; }
+  const source = { title: 'Services menu' };
+  if (win && !win.isDestroyed() && !win.webContents.isLoading()) sendTodo(text, source);
+  else pendingTodos.push([text, source]);
+  if (Notification.isSupported()) new Notification({ title: 'Added to to-do', body: text.slice(0, 120), silent: true }).show();
+});
+
 function sendTodo(text, source) {
   text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   if (!text || !win || win.isDestroyed()) return;

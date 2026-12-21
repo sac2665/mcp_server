@@ -102,7 +102,8 @@ Grok Bot, PowerPoint, Excel, Chrome, Messages, Music and Podcasts show their rea
 ## Adding to the to-do list
 
 - Select text on any page in Desk, right-click, **Add to to-do**. The to-do keeps a link back to the page or email it came from.
-- In any other Mac app, select text and press **⌥⌘J**. It's added straight away. With nothing selected, ⌥⌘J opens the list so you can type. (⌥⌘J also opens Chrome's JavaScript console, which Desk now takes over.)
+- In any other Mac app, select text, right-click, **Services**, **Add to Desk To-do**. `npm run install-app` adds this to the Services menu. To give it a keyboard shortcut: System Settings, Keyboard, Keyboard Shortcuts, Services, Text.
+- Or select text in any app and press **⌥⌘J**. It's added straight away. With nothing selected, ⌥⌘J opens the list so you can type. (⌥⌘J also opens Chrome's JavaScript console, which Desk now takes over.)
 - ⌘K, type `todo` and what to add.
 
 ## Weather and deliveries on the home page
