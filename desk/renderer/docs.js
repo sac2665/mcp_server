@@ -132,23 +132,43 @@ function paintHomeDocs() {
     box = document.createElement('div'); box.id = 'home-docs'; box.className = 'home-docs';
     document.getElementById('home-todo')?.after(box);
   }
-  if (!DOCS.list.length) { box.hidden = true; return; }
+  paintHomeReading();
+  const docsOnly = DOCS.list.filter((d) => d.kind !== 'reading');
+  if (!docsOnly.length) { box.hidden = true; return; }
   box.hidden = false;
   // Docs for meetings coming up go first, then the newest.
   const now = Date.now();
-  const scored = DOCS.list.map((d) => ({ d, e: eventForDoc(d) }))
+  const scored = docsOnly.map((d) => ({ d, e: eventForDoc(d) }))
     .map((x) => ({ ...x, k: x.e && +x.e.end > now ? +x.e.start - now : 1e13 + (now - x.d.updated) }))
     .sort((a, b) => a.k - b.k).slice(0, 5);
   box.innerHTML = `
-    <div class="ht-head"><h4>Docs</h4><button class="todo-link" data-hd="all">All ${DOCS.list.length}</button></div>
+    <div class="ht-head"><h4>Docs</h4><button class="todo-link" data-hd="all">All ${docsOnly.length}</button></div>
     ${scored.map(({ d, e }) => `<button class="hd-row" data-hd="open" data-id="${dEsc(d.id)}">
       <span class="hd-ico">▤</span>
       <span class="hd-body"><span class="hd-title">${dEsc(d.title)}</span>
         <span class="hd-sub">${e ? `<span class="hd-meet">For ${dEsc(e.start.toLocaleDateString('en-GB') === new Date().toLocaleDateString('en-GB') ? '' : e.start.toLocaleDateString('en-GB', { weekday: 'short' }) + ' ')}${e.start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} ${dEsc(e.title)}</span> · ` : d.meeting ? `For ${dEsc(d.meeting)} · ` : ''}${d.from ? `${dEsc(d.from)} · ` : ''}${ago(d.updated)}</span></span>
     </button>`).join('')}`;
 }
+// Things saved to read later (from your phone, say), newest first, until you mark them read.
+function paintHomeReading() {
+  let box = document.getElementById('home-reading');
+  if (!box) {
+    box = document.createElement('div'); box.id = 'home-reading'; box.className = 'home-docs';
+    document.getElementById('home-todo')?.after(box);
+  }
+  const unread = DOCS.list.filter((d) => d.kind === 'reading' && !d.read).sort((a, b) => b.created - a.created);
+  if (!unread.length) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="ht-head"><h4>To read</h4>${unread.length > 5 ? `<button class="todo-link" data-hd="all">All ${unread.length}</button>` : ''}</div>
+    ${unread.slice(0, 5).map((d) => `<button class="hd-row" data-hd="open" data-id="${dEsc(d.id)}">
+      <span class="hd-ico">❝</span>
+      <span class="hd-body"><span class="hd-title">${dEsc(d.title)}</span>
+        <span class="hd-sub">${d.url ? `${dEsc(d.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])} · ` : ''}${d.from ? `${dEsc(d.from)} · ` : ''}${ago(d.created)}</span></span>
+    </button>`).join('')}`;
+}
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('#home-docs [data-hd]');
+  const b = e.target.closest('#home-docs [data-hd], #home-reading [data-hd]');
   if (!b) return;
   if (b.dataset.hd === 'all') openDocsList();
   if (b.dataset.hd === 'open') openDoc(b.dataset.id, { split: e.shiftKey });
@@ -180,6 +200,8 @@ async function paintDocView(item, v) {
     <div class="doc-bar">
       <div class="doc-meta">${d.from ? `From ${dEsc(d.from)} · ` : ''}Updated ${ago(d.updated)}${e ? ` · For <b>${dEsc(e.title)}</b>, ${e.start.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : d.meeting ? ` · For ${dEsc(d.meeting)}` : ''}</div>
       <div class="doc-actions">
+        ${d.url ? '<button class="ghost" data-d="link">Open link</button>' : ''}
+        ${d.kind === 'reading' ? `<button class="${d.read ? 'ghost' : 'primary'}" data-d="readtoggle">${d.read ? 'Mark unread' : 'Done reading'}</button>` : ''}
         <button class="ghost" data-d="edit">Edit</button>
         <button class="ghost" data-d="copy">Copy</button>
         <button class="ghost" data-d="finder">Show in Finder</button>
@@ -196,6 +218,13 @@ async function docViewClick(e, item, v) {
   const d = v.doc;
   if (!act || !d) return;
   if (act === 'copy') { await navigator.clipboard.writeText(d.markdown); toast('Copied'); }
+  if (act === 'link' && d.url) openUrl(d.url, { split: true });
+  if (act === 'readtoggle') {
+    await window.desk.docs.save({ id: d.id, read: !d.read });
+    toast(d.read ? 'Back on your reading list' : 'Done. Taken off your reading list');
+    if (!d.read) closeTab(item.id);
+    return;
+  }
   if (act === 'finder') window.desk.docs.reveal(d.id);
   if (act === 'del') {
     if (!confirm(`Delete “${d.title}”?`)) return;

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('desk', {
   launch: (appName) => ipcRenderer.invoke('desk:launch', appName),
   graphics: () => ipcRenderer.invoke('desk:graphics'),
   setGraphics: (g) => ipcRenderer.invoke('desk:set-graphics', g),
+  phone: { link: (host) => ipcRenderer.invoke('phone:link', host), onAdded: (fn) => ipcRenderer.on('desk:phone-added', (_e, x) => fn(x)) },
   resetProfile: (partition) => ipcRenderer.invoke('desk:reset-profile', partition),
   appIcon: (appName) => ipcRenderer.invoke('desk:app-icon', appName),
   calendarPeople: (range) => ipcRenderer.invoke('cal:people', range),

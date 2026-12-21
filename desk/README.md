@@ -82,6 +82,17 @@ Press ⌘J from anywhere, including inside Outlook or a terminal, and the list s
 
 Give a to-do a time and it blocks out that slot in the calendar. Either type it in, like `Call Priya tomorrow at 10am for 5 min`, or hover a to-do and click ◷ to pick a date, time and length (5 minutes up to 2 hours; 15 if you don't say). Timed to-dos show as dashed orange blocks; click one for Done or Change time. Desk pops up a reminder when it's due. These blocks live in Desk's calendar only, not in Outlook.
 
+## From your phone
+
+Send to-dos and things to read later from your iPhone. In Desk press ⌘K, choose **Add from your phone…**, and type your tunnel address (the one from "An HTTPS address" below). Desk shows:
+
+- a QR code for a small page where you type or paste, then tap **Add to to-do** or **Read later**. In Safari, Share > Add to Home Screen gives you a Desk icon.
+- links for a **Send to Desk** shortcut, so you can use the Share button in any app (Safari, Notes, Kindle highlights). The steps are on that screen.
+
+Things you save to read later show under **To read** on Home. Open one and click **Done reading** to take it off the list.
+
+It goes through your Mac, so the Mac needs to be awake with Desk open and the tunnel running. The links contain Desk's key; keep them to yourself.
+
 ## Docs from your assistants
 
 When Grok Bot, Cursor or Claude writes you something worth keeping (a crib sheet before a call, meeting prep, a summary), ask it to "save it to Desk". It uses Desk's `save_doc` tool, and the doc appears in a Docs section on Home, under your to-do list. Click one to open it in a pane, like any app; Shift-click opens it beside what you're doing. ⌘K finds docs by title too.

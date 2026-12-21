@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Desk">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#141414">
+<meta name="referrer" content="no-referrer">
+<title>Send to Desk</title>
+<style>
+  :root { color-scheme: dark; --accent: #f6a03a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #141414; color: #ececf0; font: 17px/1.4 -apple-system, system-ui, sans-serif;
+    padding: max(20px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom)); }
+  h1 { font-size: 22px; font-weight: 600; margin: 8px 0 14px; }
+  textarea { width: 100%; min-height: 38vh; padding: 14px; border-radius: 14px; border: 1px solid #333; background: #1d1d21; color: inherit;
+    font: inherit; resize: vertical; outline: 0; }
+  textarea:focus { border-color: #555; }
+  .row { display: flex; gap: 10px; margin-top: 12px; }
+  button { flex: 1; height: 52px; border-radius: 14px; border: 0; font: inherit; font-weight: 600; }
+  .todo { background: var(--accent); color: #1a1205; }
+  .read { background: #2a2a30; color: #ececf0; }
+  .paste { flex: none; height: auto; padding: 6px 12px; margin-left: auto; background: none; color: #9a9aa3; font-weight: 500; font-size: 15px; }
+  .top { display: flex; align-items: baseline; }
+  #msg { min-height: 24px; margin-top: 14px; color: #9a9aa3; }
+  #msg.ok { color: #7ee2a0; } #msg.err { color: #ff8a8a; }
+  button:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+  <div class="top"><h1>Send to Desk</h1><button class="paste" id="paste">Paste</button></div>
+  <textarea id="t" placeholder="A to-do, or something to read later (paste text or a link)" autofocus></textarea>
+  <div class="row">
+    <button class="todo" data-go="add">Add to to-do</button>
+    <button class="read" data-go="read">Read later</button>
+  </div>
+  <div id="msg"></div>
+<script>
+  // The key comes in the address you opened (and is kept on this phone), so
+  // the Home Screen icon keeps working.
+  const q = new URLSearchParams(location.search);
+  if (q.get('key')) localStorage.setItem('deskKey', q.get('key'));
+  const key = q.get('key') || localStorage.getItem('deskKey') || '';
+  const t = document.getElementById('t'), msg = document.getElementById('msg');
+  const say = (text, cls = '') => { msg.textContent = text; msg.className = cls; };
+  if (!key) say('This page needs the link from Desk (⌘K, then “Add from your phone”).', 'err');
+  document.getElementById('paste').onclick = async () => {
+    try { t.value = (t.value ? t.value + '\n' : '') + await navigator.clipboard.readText(); t.focus(); } catch { say('Couldn’t read the clipboard. Long-press the box and choose Paste.', 'err'); }
+  };
+  document.querySelectorAll('[data-go]').forEach((b) => b.onclick = async () => {
+    const text = t.value.trim();
+    if (!text) { t.focus(); return; }
+    document.querySelectorAll('button').forEach((x) => x.disabled = true);
+    say('Sending…');
+    try {
+      const res = await fetch(`/${b.dataset.go}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ text }) });
+      const reply = await res.text();
+      if (res.ok) { t.value = ''; say(reply, 'ok'); } else say(res.status === 401 ? 'Desk didn’t accept the key. Open the link from Desk again.' : res.status >= 500 && res.status !== 503 ? 'Couldn’t reach Desk. Is your Mac awake with Desk open?' : reply, 'err');
+    } catch { say('Couldn’t reach Desk. Is your Mac awake with Desk open?', 'err'); }
+    document.querySelectorAll('button').forEach((x) => x.disabled = false);
+  });
+</script>
+</body>
+</html>

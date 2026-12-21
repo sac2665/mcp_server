@@ -198,6 +198,7 @@ function startMcpServer() {
       const given = (String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i) || [])[1] || u.searchParams.get('key') || '';
       if (!given || !same(given, key)) { res.writeHead(401, { 'Content-Type': 'application/json', 'WWW-Authenticate': 'Bearer' }).end('{"error":"Desk needs its key for requests from outside this Mac"}'); return; }
     }
+    if (u.pathname === '/phone' || u.pathname === '/add' || u.pathname === '/read') { phoneRoute(req, res, u); return; }
     if (u.pathname !== '/mcp') { res.writeHead(404).end(); return; }
     if (req.method === 'DELETE') { res.writeHead(200).end(); return; }
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
@@ -215,6 +216,66 @@ function startMcpServer() {
   srv.on('error', (e) => console.warn('Desk MCP server:', e.message));
   srv.listen(mcp.PORT, '127.0.0.1');
 }
+
+// ---------- From your phone ----------
+// Through the HTTPS tunnel: /phone is a small page for typing or pasting,
+// /add puts text on the to-do list and /read saves it to read later. The
+// iPhone share sheet can post to /add and /read with a Shortcut.
+// Every request needs Desk's key (checked above).
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > limit) { reject(new Error('Too long')); req.destroy(); } });
+    req.on('end', () => resolve(body));
+    req.on('error', reject);
+  });
+}
+function bodyFields(req, raw) {
+  const type = String(req.headers['content-type'] || '');
+  if (/json/.test(type)) { try { const j = JSON.parse(raw); return typeof j === 'string' ? { text: j } : j || {}; } catch { return { text: raw }; } }
+  if (/x-www-form-urlencoded/.test(type)) return Object.fromEntries(new URLSearchParams(raw));
+  return { text: raw };
+}
+async function phoneRoute(req, res, u) {
+  const reply = (status, msg) => res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end(msg);
+  if (u.pathname === '/phone') {
+    if (req.method !== 'GET') return reply(405, 'Use GET');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
+      .end(fs.readFileSync(path.join(__dirname, 'mcp', 'phone.html')));
+    return;
+  }
+  if (req.method !== 'POST') return reply(405, 'Use POST');
+  let f;
+  try { f = bodyFields(req, await readBody(req, 2.5e6)); } catch { return reply(413, 'That’s too long to send.'); }
+  const text = String(f.text ?? f.input ?? '').trim();
+  const url = String(f.url || '').trim() || (text.match(/^https?:\/\/\S+$/) || [])[0] || '';
+  if (!text && !url) return reply(400, 'Nothing to add.');
+  try {
+    if (u.pathname === '/add') {
+      const line = text.replace(/\s+/g, ' ').slice(0, 500);
+      await inPage('add', { text: line, top: true, from: 'your phone' });
+      win?.webContents.send('desk:phone-added', { kind: 'todo', title: line });
+      return reply(200, `Added to your to-do list: ${line.length > 60 ? line.slice(0, 60) + '…' : line}`);
+    }
+    const firstLine = text.split('\n').map((l) => l.trim()).find(Boolean) || '';
+    let title = String(f.title || '').trim();
+    if (!title) title = url && (!text || text === url) ? url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 80) : firstLine.slice(0, 80) + (firstLine.length > 80 ? '…' : '');
+    const markdown = text && text !== url ? text : `[${url}](${url})`;
+    const d = mcpApi.docs.save({ title, markdown, from: 'Phone', kind: 'reading', url: url || undefined });
+    win?.webContents.send('desk:phone-added', { kind: 'reading', title: d.title });
+    return reply(200, `Saved to read later: ${d.title}`);
+  } catch (e) {
+    return reply(503, /closed|destroyed/i.test(e.message) ? 'Desk isn’t open on your Mac.' : `Desk couldn’t save that: ${e.message}`);
+  }
+}
+ipcMain.handle('phone:link', async (_e, host) => {
+  host = String(host || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host)) return { ok: false, error: 'That doesn’t look like a web address.' };
+  const base = `https://${host}`, key = mcpKey();
+  const page = `${base}/phone?key=${encodeURIComponent(key)}`;
+  const qr = await require('qrcode').toDataURL(page, { margin: 1, width: 360 });
+  return { ok: true, page, qr, add: `${base}/add?key=${encodeURIComponent(key)}`, read: `${base}/read?key=${encodeURIComponent(key)}` };
+});
 
 function sendTodo(text, source) {
   text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 500);

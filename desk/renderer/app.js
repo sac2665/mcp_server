@@ -291,6 +291,58 @@ async function resetProfile(item) {
   if (S.panes.includes(item.id)) { ensureView(item); layout(); }
   if (r?.ok) toast(`${item.name} reset. Sign in again.`);
 }
+// ---------- From your phone ----------
+window.desk?.phone?.onAdded((x) => toast(x.kind === 'todo' ? `From your phone: ${x.title.length > 60 ? x.title.slice(0, 60) + '…' : x.title}` : `Saved to read later: ${x.title}`));
+async function openPhoneSetup() {
+  let ov = document.getElementById('phone-setup');
+  if (!ov) {
+    ov = document.createElement('div'); ov.id = 'phone-setup'; ov.className = 'overlay';
+    document.body.appendChild(ov);
+    ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.hidden = true; });
+  }
+  const host = localStorage.getItem('desk.phoneHost') || '';
+  ov.hidden = false;
+  ov.innerHTML = `<div class="modal phone-modal"><h2>Add from your phone</h2>
+    <p>Send to-dos and things to read later from your iPhone. It goes through your tunnel's HTTPS address, so your Mac needs to be awake with Desk open.</p>
+    <label class="em-field">Your tunnel address <input name="host" value="${esc(host)}" placeholder="desk.yourdomain.com" autocomplete="off" spellcheck="false"></label>
+    <button class="primary" data-ph="make">Show the link</button>
+    <div class="phone-out"></div>
+    <div class="modal-actions"><button class="primary" data-ph="close">Done</button></div></div>`;
+  const out = ov.querySelector('.phone-out');
+  const make = async () => {
+    const h = ov.querySelector('[name=host]').value.trim();
+    const r = await window.desk?.phone?.link(h);
+    if (!r?.ok) { out.innerHTML = `<p class="em-err">${esc(r?.error || 'Only in the Desk app')}</p>`; return; }
+    localStorage.setItem('desk.phoneHost', h);
+    out.innerHTML = `
+      <h4>1. A page for typing or pasting</h4>
+      <div class="phone-qr"><img src="${r.qr}" alt="QR code"><p>Point your iPhone camera at this and open the link. In Safari, tap Share, then <b>Add to Home Screen</b>, and you have a Desk icon.</p></div>
+      <h4>2. From the Share button in any app</h4>
+      <p>In the Shortcuts app, make a new shortcut called <b>Send to Desk</b>:</p>
+      <ol>
+        <li>Tap ⓘ and turn on <b>Show in Share Sheet</b>. Set it to receive Text and URLs.</li>
+        <li>Add <b>Choose from Menu</b> with two options: <b>To-do</b> and <b>Read later</b>.</li>
+        <li>Under each, add <b>Get Contents of URL</b>. Method <b>POST</b>, Request Body <b>JSON</b>, one field <code>text</code> set to <b>Shortcut Input</b>. URL: the matching link below.</li>
+        <li>Add <b>Show Notification</b> with <b>Contents of URL</b>, so you see it worked.</li>
+      </ol>
+      <div class="phone-links">
+        <button class="ghost" data-ph="copy" data-v="${esc(r.add)}">Copy the To-do link</button>
+        <button class="ghost" data-ph="copy" data-v="${esc(r.read)}">Copy the Read later link</button>
+        <button class="ghost" data-ph="copy" data-v="${esc(r.page)}">Copy the page link</button>
+      </div>
+      <p class="phone-warn">These links contain Desk's key. Anyone with one can add to your list, so keep them to yourself.</p>`;
+  };
+  ov.onclick = async (e) => {
+    const b = e.target.closest('[data-ph]');
+    if (!b) return;
+    if (b.dataset.ph === 'close') ov.hidden = true;
+    if (b.dataset.ph === 'make') make();
+    if (b.dataset.ph === 'copy') { await navigator.clipboard.writeText(b.dataset.v); toast('Copied. Paste it into Notes or AirDrop it to your phone'); }
+  };
+  ov.querySelector('[name=host]').onkeydown = (e) => { if (e.key === 'Enter') make(); };
+  if (host) make(); else ov.querySelector('[name=host]').focus();
+}
+
 // Flicker fixes, kept by the main process because they apply at start-up.
 let GFX = {};
 window.desk?.graphics?.().then((g) => { GFX = g || {}; document.body.classList.toggle('plain', !!GFX.plain); });
@@ -790,6 +842,7 @@ function renderPalette() {
   // Commands
   const cmds = [
     ...(split ? [] : [{ name: 'Open to-do list', key: '⌘J', run: () => toggleTodo(true) }, { name: 'Docs', run: () => openDocsList() }, { name: 'Calls: join in Desk, notetaker…', run: () => openCallSettings() },
+      { name: 'Add from your phone…', run: () => openPhoneSetup() },
       { name: `Flicker fix: plain window, square page corners (${GFX.plain ? 'on' : 'off'}, restarts Desk)`, run: () => setGraphics({ plain: !GFX.plain }) },
       { name: `Flicker fix: graphics acceleration off (${GFX.noGpu ? 'on' : 'off'}, restarts Desk)`, run: () => setGraphics({ noGpu: !GFX.noGpu }) }]),
     { name: 'New terminal', key: '⌘E', run: (sh) => newTerminal({ split: split || sh }) },
