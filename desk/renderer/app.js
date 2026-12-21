@@ -301,9 +301,16 @@ async function openPhoneSetup() {
     ov.addEventListener('mousedown', (e) => { if (e.target === ov) ov.hidden = true; });
   }
   const host = localStorage.getItem('desk.phoneHost') || '';
+  const mine = typeof EM !== 'undefined' ? [...new Set((EM.accounts || []).map((x) => x.email))] : [];
   ov.hidden = false;
   ov.innerHTML = `<div class="modal phone-modal"><h2>Add from your phone</h2>
-    <p>Send to-dos and things to read later from your iPhone. It goes through your tunnel's HTTPS address, so your Mac needs to be awake with Desk open.</p>
+    <h4>Works even when your Mac is asleep: email yourself</h4>
+    ${mine.length ? `<p>From your iPhone's Mail app, send an email from ${mine.map((m) => `<b>${esc(m)}</b>`).join(' or ')} to the same address. Start the subject with:</p>
+    <ul class="phone-subj"><li><code>To-do:</code> then the to-do, e.g. <i>To-do: call the plumber</i></li><li><code>Read:</code> then a title, with the text or link in the email</li></ul>
+    <p>Desk picks it up within 15 minutes of your Mac being awake, however long it's been. To do it from the Share button, make a shortcut in the Shortcuts app: turn on <b>Show in Share Sheet</b>, add <b>Choose from Menu</b> (To-do, Read later), and under each a <b>Send Email</b> to yourself with the subject <code>To-do: </code> or <code>Read: </code>, the Shortcut Input in the message, and <b>Show Compose Sheet</b> turned off.</p>`
+    : `<p>Connect an email account first (Email accounts, from the Deliveries card). Then emails you send yourself with a subject starting <code>To-do:</code> or <code>Read:</code> land in Desk, even after the Mac has been asleep.</p>`}
+    <h4>Instant, while your Mac is awake</h4>
+    <p>Through your tunnel's HTTPS address. Your Mac needs to be awake with Desk open.</p>
     <label class="em-field">Your tunnel address <input name="host" value="${esc(host)}" placeholder="desk.yourdomain.com" autocomplete="off" spellcheck="false"></label>
     <button class="primary" data-ph="make">Show the link</button>
     <div class="phone-out"></div>
@@ -315,9 +322,9 @@ async function openPhoneSetup() {
     if (!r?.ok) { out.innerHTML = `<p class="em-err">${esc(r?.error || 'Only in the Desk app')}</p>`; return; }
     localStorage.setItem('desk.phoneHost', h);
     out.innerHTML = `
-      <h4>1. A page for typing or pasting</h4>
+      <h4>A page for typing or pasting</h4>
       <div class="phone-qr"><img src="${r.qr}" alt="QR code"><p>Point your iPhone camera at this and open the link. In Safari, tap Share, then <b>Add to Home Screen</b>, and you have a Desk icon.</p></div>
-      <h4>2. From the Share button in any app</h4>
+      <h4>From the Share button in any app</h4>
       <p>In the Shortcuts app, make a new shortcut called <b>Send to Desk</b>:</p>
       <ol>
         <li>Tap ⓘ and turn on <b>Show in Share Sheet</b>. Set it to receive Text and URLs.</li>

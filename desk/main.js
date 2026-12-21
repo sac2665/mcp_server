@@ -822,7 +822,15 @@ app.whenReady().then(() => {
   globalShortcut.register('Alt+Space', toggleWindow);
   globalShortcut.register('Alt+Command+J', addSelectionAnywhere);
   startMcpServer();
-  email.start({ onState: (st) => { if (win && !win.isDestroyed()) win.webContents.send('email:state', st); }, getWindow: () => win });
+  email.start({
+    onState: (st) => { if (win && !win.isDestroyed()) win.webContents.send('email:state', st); },
+    getWindow: () => win,
+    // "Read: …" emails from your phone become reading items.
+    onRead: ({ title, text, url }) => {
+      const d = mcpApi.docs.save({ title, markdown: text && text !== url ? text : `[${url}](${url})`, from: 'Phone', kind: 'reading', url: url || undefined });
+      if (win && !win.isDestroyed()) win.webContents.send('desk:phone-added', { kind: 'reading', title: d.title });
+    },
+  });
   app.on('activate', () => {
     if (!win || win.isDestroyed()) createWindow();
     else win.show();

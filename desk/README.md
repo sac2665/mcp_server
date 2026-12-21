@@ -91,7 +91,9 @@ Send to-dos and things to read later from your iPhone. In Desk press ⌘K, choos
 
 Things you save to read later show under **To read** on Home. Open one and click **Done reading** to take it off the list.
 
-It goes through your Mac, so the Mac needs to be awake with Desk open and the tunnel running. The links contain Desk's key; keep them to yourself.
+The page and the links go through your Mac, so the Mac needs to be awake with Desk open and the tunnel running. The links contain Desk's key; keep them to yourself.
+
+When the Mac is asleep, email yourself instead. From one of the addresses connected in Email accounts, send an email to yourself with a subject starting `To-do:` (then the to-do) or `Read:` (then a title, with the text or link in the email). Desk picks it up within 15 minutes of the Mac being awake, however long it's been. Only emails from your own connected addresses count, so nobody else can add to your list this way. A Shortcut with **Send Email** (Show Compose Sheet off) does this from the Share button.
 
 ## Docs from your assistants
 

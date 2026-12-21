@@ -25,7 +25,7 @@ let S = null;
 function load() {
   if (S) return S;
   try { S = JSON.parse(fs.readFileSync(FILE(), 'utf8')); } catch { S = {}; }
-  S = { msClientId: '', anthropicKey: '', ai: { enabled: true, autoAdd: false }, alwaysAdd: ['Suma Forms'], alwaysDone: {}, accounts: [], suggestions: [], deliveries: [], seen: {}, lastRun: 0, aiError: '', ...S };
+  S = { msClientId: '', anthropicKey: '', ai: { enabled: true, autoAdd: false }, alwaysAdd: ['Suma Forms'], alwaysDone: {}, captureDone: {}, accounts: [], suggestions: [], deliveries: [], seen: {}, lastRun: 0, aiError: '', ...S };
   return S;
 }
 function save() { try { fs.writeFileSync(FILE(), JSON.stringify(S), { mode: 0o600 }); } catch {} }
@@ -315,7 +315,8 @@ async function run() {
   // New delivery rules: read the last 30 days again from scratch.
   if (S.deliveryRules !== DELIVERY_RULES) S.deliveries = [];
   S.alwaysDone = S.alwaysDone || {};
-  const always = [];
+  S.captureDone = S.captureDone || {};
+  const always = [], captured = [];
   for (const acct of S.accounts) {
     let start = acct.lastOk && S.deliveryRules === DELIVERY_RULES ? Math.min(acct.lastOk - 2 * 3600e3, now - DAY) : now - 30 * DAY;
     if (backfill) start = Math.min(start, now - 14 * DAY);
@@ -327,6 +328,13 @@ async function run() {
     const known = new Set(S.deliveries.flatMap((d) => [d.msg, d.mid]).filter(Boolean));
     for (const m of got.messages) {
       m.replied = (got.sent.get(m.thread) || 0) > +m.date;
+      // Notes to yourself from your phone: "To-do: …" or "Read: …" in the
+      // subject. They wait in your inbox while the Mac is asleep.
+      if (!m.deliveryOnly && isCapture(m)) {
+        if (!S.captureDone[m.key] && now - m.date < 14 * DAY) captured.push(m);
+        S.seen[m.key] = +m.date;
+        continue;
+      }
       // Senders you've asked for: every new email from them goes on the list.
       if (!m.deliveryOnly && isAlwaysAdd(m)) {
         if (!S.alwaysDone[m.key] && !m.replied && now - m.date < 2 * DAY) { m.always = true; always.push(m); }
@@ -356,6 +364,7 @@ async function run() {
   for (const [k, t] of Object.entries(S.seen)) if (now - t > 40 * DAY) delete S.seen[k];
   for (const [k, t] of Object.entries(S.aiSent)) if (now - t > 40 * DAY) delete S.aiSent[k];
   for (const [k, t] of Object.entries(S.alwaysDone)) if (now - t > 40 * DAY) delete S.alwaysDone[k];
+  for (const [k, t] of Object.entries(S.captureDone)) if (now - t > 40 * DAY) delete S.captureDone[k];
   S.deliveries = S.deliveries.filter((d) => now - d.date < 35 * DAY);
   S.suggestions = S.suggestions.filter((s) => s.state === 'new' || now - s.created < 14 * DAY);
 
@@ -365,6 +374,19 @@ async function run() {
     from: e.from.name || e.from.address, subject: e.subject, link: e.link, profile: e.profile, account: e.account,
     thread: e.thread, date: +e.date, created: now, state: 'added',
   });
+  for (const e of captured.sort((a, b) => a.date - b.date)) {
+    const c = captureOf(e);
+    if (c.kind === 'reading') {
+      if (!onReading) continue;                      // try again once Desk can save it
+      try { onReading(c); } catch { continue; }
+    } else {
+      const s = toSuggestion(e, { task: c.text, why: 'You sent this from your phone.' });
+      s.from = 'your phone';
+      S.suggestions.push(s); added.push(s);
+    }
+    S.captureDone[e.key] = +e.date;
+  }
+  if (captured.length) save();
   if (always.length) {
     always.sort((a, b) => a.date - b.date);
     let written = [];
@@ -405,6 +427,27 @@ async function run() {
 }
 
 // ---------- Settings from the window ----------
+// "To-do: call the plumber" or "Read: <pasted text>", sent from one of your own
+// connected addresses (so a stranger's email can't add to your list).
+const CAPTURE_RE = /^\s*(?:(to-?do|task|desk)|(read(?:\s*later)?|reading))\s*[:\-–]\s*/i;
+function isCapture(m) {
+  if (!CAPTURE_RE.test(m.subject || '')) return false;
+  const from = String(m.from?.address || '').toLowerCase();
+  return S.accounts.some((a) => a.email.toLowerCase() === from);
+}
+function captureOf(m) {
+  const [whole, todo] = (m.subject || '').match(CAPTURE_RE);
+  const rest = (m.subject || '').slice(whole.length).trim();
+  // Mail apps add a signature ("Sent from my iPhone"); leave it out.
+  const body = String(m.text || '').replace(/\r/g, '').replace(/\n*(--\s*\n[\s\S]*|Sent from my \w+[\s\S]*|Get Outlook for \w+[\s\S]*)$/i, '').trim();
+  if (todo) return { kind: 'todo', text: (rest || body.split('\n').find((l) => l.trim()) || '').replace(/\s+/g, ' ').slice(0, 500) };
+  const url = ((rest + ' ' + body).match(/https?:\/\/[^\s<>"']+/) || [])[0] || '';
+  const text = body || rest;
+  const firstLine = text.split('\n').map((l) => l.trim()).find(Boolean) || '';
+  const title = (rest && rest !== url ? rest : url && text.trim() === url ? url.replace(/^https?:\/\/(www\.)?/, '') : firstLine).slice(0, 80);
+  return { kind: 'reading', title: title || 'Saved from your phone', text: text || url, url };
+}
+
 // "Suma Forms" matches the sender's name, their address, or the subject.
 function isAlwaysAdd(m) {
   const hay = `${m.from?.name || ''} ${m.from?.address || ''} ${m.subject || ''}`.toLowerCase();
@@ -432,8 +475,9 @@ function markSuggestion(id, state) {
 }
 
 let timer = null;
-function start({ onState, getWindow }) {
-  notify = onState; mainWin = getWindow;
+let onReading = null;
+function start({ onState, getWindow, onRead }) {
+  notify = onState; mainWin = getWindow; onReading = onRead || null;
   load();
   setTimeout(run, 8000);
   timer = setInterval(run, CHECK_EVERY);
