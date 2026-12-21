@@ -936,7 +936,7 @@ if (window.desk) {
   });
   window.desk.onDockRatio?.((r) => { S.dockRatio = r; persist(); });
   window.desk.codes?.onCode(gotCode);
-  window.desk.onAddTodo?.(({ text, source }) => { addTodo(text, { source }); toast(`Added to to-do: ${text.length > 50 ? text.slice(0, 50) + '…' : text}`); });
+  window.desk.onAddTodo?.(({ text, source }) => { addTodo(text, { source, top: !!source?.top }); toast(`Added to to-do: ${text.length > 50 ? text.slice(0, 50) + '…' : text}`); });
   window.desk.onTodoQuick?.(() => { toggleTodo(true); });
   window.desk.onPermission?.((which) => permissionHelp(which, { name: 'Desk' }));
   if (S.codes && window.desk.platform === 'darwin') setTimeout(() => startCodes(), 1500);

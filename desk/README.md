@@ -106,6 +106,14 @@ Grok Bot, PowerPoint, Excel, Chrome, Messages, Music and Podcasts show their rea
 - Or select text in any app and press **⌥⌘J**. It's added straight away. With nothing selected, ⌥⌘J opens the list so you can type. (⌥⌘J also opens Chrome's JavaScript console, which Desk now takes over.)
 - ⌘K, type `todo` and what to add.
 
+## Let Grok Bot (or any MCP app) use your to-do list
+
+Desk runs a small MCP server on your Mac with three tools: add a to-do, list your to-dos, and tick one off. Then you can say "add calling Priya to my to-do list" in Grok Bot.
+
+Run `npm run mcp-config` in the desk folder. It prints what to paste into the app's MCP settings: either the URL `http://127.0.0.1:47821/mcp`, or a command and arguments. Use the URL if the app takes one; otherwise the command.
+
+It only listens on this Mac and refuses requests from web pages. Desk must be open to list or tick off to-dos; adding one opens Desk if it isn't.
+
 ## Weather and deliveries on the home page
 
 **Weather** comes from Open-Meteo. In the UK it uses the Met Office's own 2 km model (UKV), the most accurate short-range forecast for the UK; elsewhere it uses the best local model. Desk asks macOS for your location. If that isn't allowed, type your town once in the card. Click the place name to change it.

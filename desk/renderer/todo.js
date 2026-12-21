@@ -172,3 +172,24 @@ document.addEventListener('submit', (e) => {
 });
 
 setTimeout(() => { paintTodoCount(); paintHomeTodos(); }, 0);
+
+// Used by Desk's MCP tools (mcp/handler.js), so assistants such as Grok Bot can manage the list.
+function deskTodoApi(op, a = {}) {
+  if (op === 'add') { addTodo(a.text, { top: !!a.top, source: { title: a.from || 'your assistant' } }); return { ok: true }; }
+  if (op === 'list') return openTodos().map((t) => ({ id: t.id, text: t.text }));
+  if (op === 'complete') {
+    const open = openTodos();
+    const words = String(a.text || '').toLowerCase().trim();
+    let t = a.id && open.find((x) => x.id === a.id);
+    if (!t && words) {
+      t = open.find((x) => x.text.toLowerCase() === words);
+      const many = open.filter((x) => x.text.toLowerCase().includes(words));
+      if (!t && many.length > 1) return { error: `More than one to-do matches. Which one? ${many.map((x) => `"${x.text}" [id: ${x.id}]`).join(', ')}` };
+      t = t || many[0];
+    }
+    if (!t) return { error: 'No open to-do matches that.' };
+    t.done = true; t.doneAt = Date.now(); saveTodos(); paintTodos();
+    return { done: t.text };
+  }
+  return { error: 'Unknown operation' };
+}

@@ -113,11 +113,49 @@ app.on('open-url', (e, url) => {
   if (u.protocol !== 'desk:' || u.hostname !== 'todo') return;
   const text = (u.searchParams.get('text') || '').replace(/\s+/g, ' ').trim();
   if (!text) { if (win && !win.isDestroyed()) { win.show(); win.webContents.send('desk:todo-quick'); } return; }
-  const source = { title: 'Services menu' };
+  const source = { title: u.searchParams.get('from') || 'Services menu' };
+  if (u.searchParams.get('top')) source.top = true;
   if (win && !win.isDestroyed() && !win.webContents.isLoading()) sendTodo(text, source);
   else pendingTodos.push([text, source]);
   if (Notification.isSupported()) new Notification({ title: 'Added to to-do', body: text.slice(0, 120), silent: true }).show();
 });
+
+// ---------- MCP: lets Grok Bot (or any MCP app) add, list and tick off to-dos ----------
+// Listens on 127.0.0.1 only. Requests from web pages are refused (they carry an
+// Origin header), so only apps on this Mac can use it.
+const mcp = require('./mcp/handler');
+async function inPage(op, arg) {
+  if (!win || win.isDestroyed()) throw new Error('Desk window is closed');
+  if (win.webContents.isLoading()) await new Promise((r) => win.webContents.once('did-finish-load', r));
+  return win.webContents.executeJavaScript(`deskTodoApi(${JSON.stringify(op)}, ${JSON.stringify(arg || {})})`);
+}
+const mcpApi = {
+  add: async ({ text, top, from }) => { await inPage('add', { text, top, from }); },
+  list: () => inPage('list'),
+  complete: (a) => inPage('complete', a),
+};
+function startMcpServer() {
+  const http = require('http');
+  const srv = http.createServer((req, res) => {
+    const host = String(req.headers.host || '').replace(/:\d+$/, '');
+    if (req.headers.origin || !['127.0.0.1', 'localhost'].includes(host)) { res.writeHead(403).end(); return; }
+    if (req.url.split('?')[0] !== '/mcp') { res.writeHead(404).end(); return; }
+    if (req.method === 'DELETE') { res.writeHead(200).end(); return; }
+    if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 1e6) req.destroy(); });
+    req.on('end', async () => {
+      let msg;
+      try { msg = JSON.parse(body); } catch { res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })); return; }
+      const msgs = Array.isArray(msg) ? msg : [msg];
+      const replies = (await Promise.all(msgs.map((m) => mcp.handle(m, mcpApi)))).filter(Boolean);
+      if (!replies.length) { res.writeHead(202).end(); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(Array.isArray(msg) ? replies : replies[0]));
+    });
+  });
+  srv.on('error', (e) => console.warn('Desk MCP server:', e.message));
+  srv.listen(mcp.PORT, '127.0.0.1');
+}
 
 function sendTodo(text, source) {
   text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
@@ -596,6 +634,7 @@ app.whenReady().then(() => {
   // Option+Space brings Desk forward from anywhere, or hides it again.
   globalShortcut.register('Alt+Space', toggleWindow);
   globalShortcut.register('Alt+Command+J', addSelectionAnywhere);
+  startMcpServer();
   email.start({ onState: (st) => { if (win && !win.isDestroyed()) win.webContents.send('email:state', st); }, getWindow: () => win });
   app.on('activate', () => {
     if (!win || win.isDestroyed()) createWindow();
