@@ -25,7 +25,7 @@ let S = null;
 function load() {
   if (S) return S;
   try { S = JSON.parse(fs.readFileSync(FILE(), 'utf8')); } catch { S = {}; }
-  S = { msClientId: '', anthropicKey: '', ai: { enabled: true, autoAdd: false }, accounts: [], suggestions: [], deliveries: [], seen: {}, lastRun: 0, aiError: '', ...S };
+  S = { msClientId: '', anthropicKey: '', ai: { enabled: true, autoAdd: false }, alwaysAdd: ['Suma Forms'], alwaysDone: {}, accounts: [], suggestions: [], deliveries: [], seen: {}, lastRun: 0, aiError: '', ...S };
   return S;
 }
 function save() { try { fs.writeFileSync(FILE(), JSON.stringify(S), { mode: 0o600 }); } catch {} }
@@ -38,7 +38,7 @@ let mainWin = () => null;
 function publicState() {
   load();
   return {
-    msClientId: S.msClientId, hasAiKey: !!S.anthropicKey, ai: S.ai, running, lastRun: S.lastRun, aiError: S.aiError,
+    msClientId: S.msClientId, hasAiKey: !!S.anthropicKey, ai: S.ai, alwaysAdd: S.alwaysAdd, running, lastRun: S.lastRun, aiError: S.aiError,
     accounts: S.accounts.map(({ id, type, email, name, profile, error, lastOk }) => ({ id, type, email, name, profile, error, lastOk })),
     suggestions: S.suggestions.filter((s) => s.state === 'new'),
     deliveries: group(S.deliveries.map((d) => ({ ...d }))),
@@ -251,7 +251,7 @@ Skip:
 - receipts, order confirmations and delivery updates (Desk tracks deliveries separately)
 - automatic notifications that need nothing from them
 - emails marked "Already replied: yes", and anything already handled
-When unsure whether they need to act, skip it. At most one to-do per email. Return an empty list when nothing needs doing.
+When unsure whether they need to act, skip it. At most one to-do per email, except: an email marked "Always add: yes" always gets exactly one to-do, whatever it is (for a form submission, say who sent it and what they want). Return an empty list when nothing needs doing.
 
 "why" is one short sentence saying what in the email makes this needed. "due" is a short date such as "3 Jan" or "Tuesday" only when the email gives one, otherwise null. Use priority "high" only when it is due within two days or the sender says it is urgent.
 
@@ -274,7 +274,7 @@ Account: ${e.accountEmail}
 From: ${e.from.name || ''} <${e.from.address || ''}>
 Date: ${e.date.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
 Subject: ${e.subject}
-Already replied: ${e.replied ? 'yes' : 'no'}
+Already replied: ${e.replied ? 'yes' : 'no'}${e.always ? '\nAlways add: yes' : ''}
 
 ${e.text.replace(/\n{3,}/g, '\n\n').trim().slice(0, 2500)}
 </email>`).join('\n\n');
@@ -314,6 +314,8 @@ async function run() {
   S.aiSent = S.aiSent || {};
   // New delivery rules: read the last 30 days again from scratch.
   if (S.deliveryRules !== DELIVERY_RULES) S.deliveries = [];
+  S.alwaysDone = S.alwaysDone || {};
+  const always = [];
   for (const acct of S.accounts) {
     let start = acct.lastOk && S.deliveryRules === DELIVERY_RULES ? Math.min(acct.lastOk - 2 * 3600e3, now - DAY) : now - 30 * DAY;
     if (backfill) start = Math.min(start, now - 14 * DAY);
@@ -325,6 +327,12 @@ async function run() {
     const known = new Set(S.deliveries.flatMap((d) => [d.msg, d.mid]).filter(Boolean));
     for (const m of got.messages) {
       m.replied = (got.sent.get(m.thread) || 0) > +m.date;
+      // Senders you've asked for: every new email from them goes on the list.
+      if (!m.deliveryOnly && isAlwaysAdd(m)) {
+        if (!S.alwaysDone[m.key] && !m.replied && now - m.date < 2 * DAY) { m.always = true; always.push(m); }
+        S.seen[m.key] = +m.date;
+        continue;
+      }
       if (isDeliveryEmail(m)) {
         if (!known.has(m.key) && !(m.mid && known.has(m.mid))) {
           known.add(m.key); if (m.mid) known.add(m.mid);
@@ -347,10 +355,28 @@ async function run() {
   // Tidy up old records.
   for (const [k, t] of Object.entries(S.seen)) if (now - t > 40 * DAY) delete S.seen[k];
   for (const [k, t] of Object.entries(S.aiSent)) if (now - t > 40 * DAY) delete S.aiSent[k];
+  for (const [k, t] of Object.entries(S.alwaysDone)) if (now - t > 40 * DAY) delete S.alwaysDone[k];
   S.deliveries = S.deliveries.filter((d) => now - d.date < 35 * DAY);
   S.suggestions = S.suggestions.filter((s) => s.state === 'new' || now - s.created < 14 * DAY);
 
   const added = [];
+  const toSuggestion = (e, t = {}) => ({
+    id: crypto.randomBytes(5).toString('hex'), task: (t.task || '').trim(), why: t.why || '', due: t.due || null, priority: t.priority || 'normal',
+    from: e.from.name || e.from.address, subject: e.subject, link: e.link, profile: e.profile, account: e.account,
+    thread: e.thread, date: +e.date, created: now, state: 'added',
+  });
+  if (always.length) {
+    always.sort((a, b) => a.date - b.date);
+    let written = [];
+    if (aiReady) { try { written = await triage(always); } catch (e) { S.aiError = aiErrorText(e); } }
+    for (const e of always) {
+      const t = written.find((x) => x.email === e);
+      const s = toSuggestion(e, t || { task: `${e.from.name || e.from.address}: ${e.subject || 'new email'}`, why: 'Every email from this sender goes on your list.' });
+      S.suggestions.push(s); added.push(s);
+      S.alwaysDone[e.key] = +e.date;
+    }
+    save();
+  }
   if (aiReady) {
     try {
       fresh.sort((a, b) => a.date - b.date);
@@ -379,8 +405,14 @@ async function run() {
 }
 
 // ---------- Settings from the window ----------
+// "Suma Forms" matches the sender's name, their address, or the subject.
+function isAlwaysAdd(m) {
+  const hay = `${m.from?.name || ''} ${m.from?.address || ''} ${m.subject || ''}`.toLowerCase();
+  return (S.alwaysAdd || []).some((r) => r && hay.includes(r.toLowerCase()));
+}
 function setSettings(p = {}) {
   load();
+  if (Array.isArray(p.alwaysAdd)) S.alwaysAdd = p.alwaysAdd.map((x) => String(x).trim()).filter(Boolean).slice(0, 30);
   if (typeof p.msClientId === 'string') S.msClientId = p.msClientId.trim();
   if (typeof p.anthropicKey === 'string') S.anthropicKey = p.anthropicKey.trim() ? seal(p.anthropicKey.trim()) : '';
   if (p.ai) S.ai = { ...S.ai, ...p.ai };

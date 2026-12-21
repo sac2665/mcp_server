@@ -178,6 +178,7 @@ Desk reads your email directly from Microsoft and Google, read-only. Apple Mail 
 
 - picks out order and shipping emails for the Deliveries card (worked out on your Mac),
 - sends the other new emails from the last two days to Claude, which suggests to-dos: "Reply to Sam about the Q1 numbers", "Post the eBay order to J. Smith". They appear at the top of the to-do list (⌘J) and on the home page. Click **+** to add one, **↗** to open the email, **×** to dismiss it. A suggestion disappears by itself once you reply to that email.
+- puts every new email from a sender you've listed (Suma Forms to start with) straight on the to-do list, no asking. Change the list in Email accounts, under **Always add to my to-do list**. It matches the sender's name, address or domain, or words in the subject.
 
 Set it up with ⌘K, **Email accounts**, or the **Connect email** button on the Deliveries card.
 

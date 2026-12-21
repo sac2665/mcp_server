@@ -143,6 +143,11 @@ function paintEmailSettings(note = '') {
       <label class="em-check"><input type="checkbox" name="autoAdd" ${EM.ai.autoAdd ? 'checked' : ''}> Add them to my list straight away (instead of asking first)</label>
       ${EM.aiError ? `<p class="em-err">${esc(EM.aiError)}</p>` : ''}
     </details>
+    <details class="em-sec" open>
+      <summary>Always add to my to-do list</summary>
+      <p>Every new email from these goes straight on your list, without asking. Match a sender's name, address or domain, or words in the subject. One per line.</p>
+      <textarea class="em-always" name="alwaysAdd" rows="3" placeholder="Suma Forms">${esc((EM.alwaysAdd || []).join('\n'))}</textarea>
+    </details>
 
     <div class="modal-actions"><button class="ghost" data-em="check">${EM.running ? 'Checking…' : 'Check now'}</button><button class="primary" data-em="close">Done</button></div>
   </div>`;
@@ -189,6 +194,7 @@ async function emailSettingsClick(e) {
 
 function emailSettingsChange(e) {
   const n = e.target.name;
+  if (n === 'alwaysAdd') emApi()?.settings({ alwaysAdd: e.target.value.split('\n') });
   if (n === 'aiEnabled' || n === 'autoAdd') emApi()?.settings({ ai: { [n === 'aiEnabled' ? 'enabled' : 'autoAdd']: e.target.checked } });
 }
 
