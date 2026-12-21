@@ -168,7 +168,9 @@ function renderNav() {
   };
   let html = spaces().map((sp) => `<div class="group-title">${esc(sp)}</div>` + S.apps.filter((a) => (a.space || 'Apps') === sp).map(row).join('')).join('');
   if (S.tabs.length) html += `<div class="group-title">Open</div>` + S.tabs.map(row).join('');
-  $('#nav').innerHTML = html;
+  // Rebuild only when something changed, so icons don't flicker.
+  const nav = $('#nav');
+  if (nav._html !== html) { nav.innerHTML = html; nav._html = html; }
 }
 
 $('#nav').addEventListener('click', (e) => {
@@ -204,19 +206,23 @@ function ensureView(item) {
   wv.setAttribute('partition', partitionFor(item));  // logins survive restarts
   wv.setAttribute('allowpopups', '');
   wv.setAttribute('src', item.url);
-  wv.addEventListener('did-start-loading', () => { v.loading = true; paintPanes(); });
-  wv.addEventListener('did-stop-loading', () => { v.loading = false; paintPanes(); });
+  // Only a load of the page itself counts. Outlook and Gmail keep loading
+  // hidden frames in the background, and showing each one made the pane flicker.
+  const setLoading = (on) => { if (v.loading !== on) { v.loading = on; paintPanes(); } };
+  wv.addEventListener('did-start-loading', () => { let main = true; try { main = wv.isLoadingMainFrame(); } catch { /* not attached yet */ } if (main) setLoading(true); });
+  wv.addEventListener('did-stop-loading', () => setLoading(false));
   wv.addEventListener('dom-ready', () => { if (item.zoom) wv.setZoomFactor(item.zoom); });
   wv.addEventListener('page-title-updated', (e) => {
+    if (v.title === e.title) return;
     v.title = e.title;
     const m = e.title.match(/\((\d[\d,]*)\)/);       // "Inbox (12)" style unread counts
     v.badge = m ? m[1] : '';
     if (S.tabs.includes(item)) item.name = e.title.replace(/\s*[-|–—]\s*[^-|–—]*$/, '') || item.name;
     renderNav(); paintPanes();
   });
-  wv.addEventListener('page-favicon-updated', (e) => { v.favicon = e.favicons[0] || ''; renderNav(); });
+  wv.addEventListener('page-favicon-updated', (e) => { const f = e.favicons[0] || ''; if (f !== v.favicon) { v.favicon = f; renderNav(); } });
   wv.addEventListener('did-navigate', (e) => { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); });
-  wv.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); } });
+  wv.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame && e.url !== v.url) { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); } });
   wv.addEventListener('focus', () => focusId(item.id));
   v.el = wv;
   $('#stage').appendChild(wv);
@@ -369,7 +375,7 @@ function paintPanes() {
     p.classList.toggle('loading', !!v?.loading);
     const isWeb = item.kind === 'web';
     const sub = isWeb ? host(v?.url || item.url) : item.kind === 'terminal' ? (v?.exited ? 'exited' : 'shell') : item.kind === 'calendar' ? 'all accounts' : '';
-    p.innerHTML = `
+    const html = `
       <div class="pane-head">
         ${isWeb ? `<button class="pbtn" data-act="back" title="Back (⌘[)">${ICONS.back}</button><button class="pbtn" data-act="fwd" title="Forward (⌘])">${ICONS.fwd}</button><button class="pbtn" data-act="reload" title="Reload (⌘R)">${ICONS.reload}</button>` : ''}
         <div class="title">${iconHTML(item)}<b>${esc(label(item))}</b><span>${esc(sub)}</span></div>
@@ -377,6 +383,8 @@ function paintPanes() {
         ${n < 3 ? `<button class="pbtn" data-act="split" title="Split (⌘\\)">${ICONS.split}</button>` : ''}
         ${n > 1 ? `<button class="pbtn" data-act="close" title="Close pane (⌘W)">${ICONS.close}</button>` : ''}
       </div><div class="progress"></div>`;
+    // Rewriting the header restarts the loading bar, so only do it on a real change.
+    if (p._html !== html) { p.innerHTML = html; p._html = html; }
   });
 }
 
