@@ -121,8 +121,8 @@ app.on('open-url', (e, url) => {
 });
 
 // ---------- MCP: lets Grok Bot (or any MCP app) add, list and tick off to-dos ----------
-// Listens on 127.0.0.1 only. Requests from web pages are refused (they carry an
-// Origin header), so only apps on this Mac can use it.
+// Listens on 127.0.0.1 only. Apps on this Mac can use it freely; anything else
+// (web pages, or requests through an HTTPS tunnel) must send Desk's secret key.
 const mcp = require('./mcp/handler');
 async function inPage(op, arg) {
   if (!win || win.isDestroyed()) throw new Error('Desk window is closed');
@@ -134,12 +134,30 @@ const mcpApi = {
   list: () => inPage('list'),
   complete: (a) => inPage('complete', a),
 };
+// Requests through a tunnel (Cloudflare etc.) need the secret key; requests made
+// directly on this Mac don't.
+function mcpKey() {
+  const f = path.join(app.getPath('userData'), 'desk-mcp-key');
+  try { const k = fs.readFileSync(f, 'utf8').trim(); if (k.length >= 32) return k; } catch {}
+  const k = require('crypto').randomBytes(24).toString('base64url');
+  fs.writeFileSync(f, k, { mode: 0o600 });
+  return k;
+}
 function startMcpServer() {
   const http = require('http');
+  const crypto = require('crypto');
+  const key = mcpKey();
+  const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const srv = http.createServer((req, res) => {
     const host = String(req.headers.host || '').replace(/:\d+$/, '');
-    if (req.headers.origin || !['127.0.0.1', 'localhost'].includes(host)) { res.writeHead(403).end(); return; }
-    if (req.url.split('?')[0] !== '/mcp') { res.writeHead(404).end(); return; }
+    const forwarded = Object.keys(req.headers).some((h) => /^(cf-|x-forwarded-|forwarded$|x-real-ip$)/.test(h));
+    const local = ['127.0.0.1', 'localhost'].includes(host) && !forwarded && !req.headers.origin;
+    const u = new URL(req.url, 'http://x');
+    if (!local) {
+      const given = (String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i) || [])[1] || u.searchParams.get('key') || '';
+      if (!given || !same(given, key)) { res.writeHead(401, { 'Content-Type': 'application/json', 'WWW-Authenticate': 'Bearer' }).end('{"error":"Desk needs its key for requests from outside this Mac"}'); return; }
+    }
+    if (u.pathname !== '/mcp') { res.writeHead(404).end(); return; }
     if (req.method === 'DELETE') { res.writeHead(200).end(); return; }
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
     let body = '';

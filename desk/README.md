@@ -112,7 +112,27 @@ Desk runs a small MCP server on your Mac with three tools: add a to-do, list you
 
 Run `npm run mcp-config` in the desk folder. It prints what to paste into the app's MCP settings: either the URL `http://127.0.0.1:47821/mcp`, or a command and arguments. Use the URL if the app takes one; otherwise the command.
 
-It only listens on this Mac and refuses requests from web pages. Desk must be open to list or tick off to-dos; adding one opens Desk if it isn't.
+It only listens on this Mac. Apps on the Mac use it freely; anything else must send Desk's secret key. Desk must be open to list or tick off to-dos; adding one opens Desk if it isn't.
+
+### An HTTPS address (Cloudflare Tunnel)
+
+For apps that only accept https addresses, or that call MCP servers from their own servers rather than your Mac:
+
+1. `brew install cloudflared`
+2. Open Desk (it makes its secret key the first time), then in the desk folder run `npm run tunnel`.
+3. It prints an address like `https://something.trycloudflare.com/mcp?key=…`. Paste that into the app. If the app has a separate token or header field, use the address without `?key=…` and give it `Authorization: Bearer <key>`.
+
+Leave that Terminal window open while you want it reachable. A quick tunnel gets a new address every time you start it. For a fixed address on your own Cloudflare domain, once:
+
+```
+cloudflared tunnel login
+cloudflared tunnel create desk
+cloudflared tunnel route dns desk desk.yourdomain.com
+```
+
+then start it with `npm run tunnel -- --name desk --hostname desk.yourdomain.com`.
+
+Every request through the tunnel needs the key, and anyone who has it can read and change your to-do list. To change the key, quit Desk, delete `~/Library/Application Support/Desk/desk-mcp-key`, and open Desk again.
 
 ## Weather and deliveries on the home page
 
