@@ -701,3 +701,9 @@ a.todo-src:hover { color: var(--accent); }
 .em-field input, .em-field select { height: 34px; border-radius: 10px; padding: 0 10px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: var(--text); font: inherit; font-size: 13px; }
 .em-check { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text); }
 .em-small { font-size: 12px !important; color: var(--faint) !important; }
+/* Long subjects mustn't push the buttons off the edge. */
+.todo-suggest, .home-suggest { min-width: 0; overflow: hidden; }
+.sg-list { grid-template-columns: minmax(0, 1fr); }
+.sg-row { min-width: 0; }
+.sg-task { overflow-wrap: anywhere; }
+.sg-acts { flex-shrink: 0; }

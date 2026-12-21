@@ -30,7 +30,7 @@ function paintSuggestions() {
   const status = EM.running ? 'Checking…' : EM.lastRun ? `Checked ${new Date(EM.lastRun).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : '';
   const warn = EM.aiError ? `<div class="sg-warn" data-sa="settings">⚠ ${esc(EM.aiError)}</div>` : '';
   const head = (n) => `<div class="sg-head"><span>From your email${n ? ` · ${n}` : ''}</span><span class="sg-status">${status}</span>
-    <button class="todo-link" data-sa="check" title="Check now">↻</button><button class="todo-link" data-sa="settings" title="Email accounts">⚙</button></div>`;
+    ${n > 3 ? '<button class="todo-link" data-sa="clearall" title="Dismiss all suggestions">Clear all</button>' : ''}<button class="todo-link" data-sa="check" title="Check now">↻</button><button class="todo-link" data-sa="settings" title="Email accounts">⚙</button></div>`;
 
   const drawerBox = document.getElementById('todo-suggest');
   if (drawerBox) {
@@ -57,6 +57,11 @@ document.addEventListener('click', (e) => {
   const s = EM.suggestions.find((x) => x.id === id);
   if (act === 'settings') openEmailSettings();
   if (act === 'check') checkEmailNow();
+  if (act === 'clearall' && confirm(`Dismiss all ${EM.suggestions.length} suggestions? Your to-do list isn't affected.`)) {
+    const ids = EM.suggestions.map((x) => x.id);
+    EM.suggestions = []; paintSuggestions();
+    ids.forEach((i) => emApi()?.mark(i, 'dismissed'));
+  }
   if (act === 'drawer') toggleTodo(true);
   if (act === 'open' && s?.link) openUrl(s.link, {}, s.profile || undefined);
   if ((act === 'add' || act === 'dismiss') && s) {
