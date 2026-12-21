@@ -291,6 +291,14 @@ async function resetProfile(item) {
   if (S.panes.includes(item.id)) { ensureView(item); layout(); }
   if (r?.ok) toast(`${item.name} reset. Sign in again.`);
 }
+// Flicker fixes, kept by the main process because they apply at start-up.
+let GFX = {};
+window.desk?.graphics?.().then((g) => { GFX = g || {}; document.body.classList.toggle('plain', !!GFX.plain); });
+function setGraphics(change) {
+  if (!window.desk?.setGraphics) return toast('Only in the Desk app');
+  toast('Restarting Desk…');
+  setTimeout(() => window.desk.setGraphics({ ...GFX, ...change }), 400);
+}
 function partitionFor(item) {
   const p = String(item.profile || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
   return p ? `persist:desk-${p}` : 'persist:desk';
@@ -765,7 +773,9 @@ function renderPalette() {
 
   // Commands
   const cmds = [
-    ...(split ? [] : [{ name: 'Open to-do list', key: '⌘J', run: () => toggleTodo(true) }, { name: 'Docs', run: () => openDocsList() }, { name: 'Calls: join in Desk, notetaker…', run: () => openCallSettings() }]),
+    ...(split ? [] : [{ name: 'Open to-do list', key: '⌘J', run: () => toggleTodo(true) }, { name: 'Docs', run: () => openDocsList() }, { name: 'Calls: join in Desk, notetaker…', run: () => openCallSettings() },
+      { name: `Flicker fix: plain window, square page corners (${GFX.plain ? 'on' : 'off'}, restarts Desk)`, run: () => setGraphics({ plain: !GFX.plain }) },
+      { name: `Flicker fix: graphics acceleration off (${GFX.noGpu ? 'on' : 'off'}, restarts Desk)`, run: () => setGraphics({ noGpu: !GFX.noGpu }) }]),
     { name: 'New terminal', key: '⌘E', run: (sh) => newTerminal({ split: split || sh }) },
     ...(split ? [] : [
       { name: S.panes.length > 1 ? 'Close split' : 'Split view', key: '⌘\\', run: () => toggleSplit() },

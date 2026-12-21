@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('desk', {
   installed: process.argv.includes('--desk-installed'),   // running as the Desk app, not npm start
   loginItem: (on) => ipcRenderer.invoke('desk:login-item', on),
   launch: (appName) => ipcRenderer.invoke('desk:launch', appName),
+  graphics: () => ipcRenderer.invoke('desk:graphics'),
+  setGraphics: (g) => ipcRenderer.invoke('desk:set-graphics', g),
   resetProfile: (partition) => ipcRenderer.invoke('desk:reset-profile', partition),
   appIcon: (appName) => ipcRenderer.invoke('desk:app-icon', appName),
   calendarPeople: (range) => ipcRenderer.invoke('cal:people', range),

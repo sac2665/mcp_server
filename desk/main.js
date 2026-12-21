@@ -6,6 +6,22 @@ const fs = require('fs');
 const { execFile } = require('child_process');
 const path = require('path');
 
+// Two switches for Macs where web pages flicker inside Desk. Both are read at
+// start-up, so changing one restarts Desk.
+const GFX_FILE = path.join(app.getPath('userData'), 'graphics.json');
+let GFX = {};
+try { GFX = JSON.parse(fs.readFileSync(GFX_FILE, 'utf8')) || {}; } catch { /* defaults */ }
+if (GFX.noGpu) app.disableHardwareAcceleration();
+ipcMain.handle('desk:graphics', () => GFX);
+ipcMain.handle('desk:set-graphics', (_e, next) => {
+  GFX = { plain: !!next?.plain, noGpu: !!next?.noGpu };
+  fs.mkdirSync(path.dirname(GFX_FILE), { recursive: true });
+  fs.writeFileSync(GFX_FILE, JSON.stringify(GFX));
+  quitting = true;
+  app.relaunch();
+  app.exit(0);
+});
+
 // Two identities:
 // - Everywhere else: a plain Chrome user agent. Some sites (WhatsApp Web, Teams)
 //   refuse anything that mentions Electron.
@@ -75,9 +91,7 @@ function createWindow() {
     minHeight: 560,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 },
-    vibrancy: 'sidebar',
-    visualEffectState: 'active',
-    backgroundColor: '#00000000',
+    ...(GFX.plain ? { backgroundColor: '#141414' } : { vibrancy: 'sidebar', visualEffectState: 'active', backgroundColor: '#00000000' }),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

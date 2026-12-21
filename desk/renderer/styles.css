@@ -849,3 +849,6 @@ a.todo-src:hover { color: var(--accent); }
 .cal-copy { visibility: hidden; flex: none; font-size: 12px; color: var(--faint); padding: 0 4px; }
 .cal-person:hover .cal-copy { visibility: visible; }
 .cal-people-connect { font-size: 12px; justify-self: start; }
+
+/* Flicker fix: rounded clipping of web pages can make some Macs redraw them badly. */
+body.plain .view { border-radius: 0 !important; }
