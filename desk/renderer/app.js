@@ -223,12 +223,70 @@ function ensureView(item) {
   wv.addEventListener('page-favicon-updated', (e) => { const f = e.favicons[0] || ''; if (f !== v.favicon) { v.favicon = f; renderNav(); } });
   wv.addEventListener('did-navigate', (e) => { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); });
   wv.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame && e.url !== v.url) { v.url = e.url; paintPanes(); persistTabUrl(item, e.url); } });
-  wv.addEventListener('focus', () => focusId(item.id));
+  wv.addEventListener('focus', () => { note(v, 'focus'); focusId(item.id); });
+  watchHealth(item, v, wv);
   v.el = wv;
   $('#stage').appendChild(wv);
   return v;
 }
 // Apps with a profile get their own cookie jar, so three Outlook accounts can be signed in at once.
+// ---------- Pane health ----------
+// Keeps a short record of what each web app does (page loads, failures,
+// crashes), so a pane that keeps flashing or reloading can be explained.
+// Only addresses without their query strings are kept, never page content.
+function note(v, kind, detail = '') {
+  const log = (v.log ||= []);
+  const last = log[log.length - 1];
+  if (last && last.kind === kind && last.detail === detail && Date.now() - last.at < 1000) { last.n = (last.n || 1) + 1; return; }
+  log.push({ at: Date.now(), kind, detail });
+  if (log.length > 200) log.splice(0, log.length - 200);
+}
+const bareUrl = (u) => { try { const x = new URL(u); return x.host + x.pathname.replace(/\/[^/]{24,}/g, '/…'); } catch { return String(u || '').slice(0, 60); } };
+function watchHealth(item, v, wv) {
+  wv.addEventListener('did-navigate', (e) => {
+    note(v, 'page load', bareUrl(e.url));
+    const recent = v.log.filter((x) => x.kind === 'page load' && Date.now() - x.at < 60e3);
+    if (recent.length >= 5 && !(v.warnedAt > Date.now() - 5 * 60e3)) {
+      v.warnedAt = Date.now();
+      const hosts = [...new Set(recent.map((x) => x.detail.split('/')[0]))].join(' → ');
+      toast(`${item.name} has reloaded ${recent.length} times in a minute (${hosts}). Right-click it in the sidebar for “Sign out and reset”.`);
+    }
+  });
+  wv.addEventListener('did-fail-load', (e) => { if (e.isMainFrame && e.errorCode !== -3) note(v, 'failed', `${e.errorDescription} ${bareUrl(e.validatedURL)}`); });
+  wv.addEventListener('render-process-gone', (e) => note(v, 'crashed', e.details?.reason || ''));
+  wv.addEventListener('crashed', () => note(v, 'crashed'));
+  wv.addEventListener('unresponsive', () => note(v, 'froze'));
+  wv.addEventListener('responsive', () => note(v, 'recovered'));
+  wv.addEventListener('did-start-loading', () => { let main = true; try { main = wv.isLoadingMainFrame(); } catch {} note(v, main ? 'loading page' : 'loading frame'); });
+  wv.addEventListener('page-title-updated', () => note(v, 'title changed'));
+  wv.addEventListener('blur', () => note(v, 'blur'));
+}
+function healthReport(item) {
+  const v = views.get(item.id);
+  const log = v?.log || [];
+  const now = Date.now();
+  const since = (t) => { const s = Math.round((now - t) / 1000); return s < 90 ? `${s}s` : `${Math.round(s / 60)}m`; };
+  const count = (k, ms = 10 * 60e3) => log.filter((x) => x.kind === k && now - x.at < ms).reduce((a, x) => a + (x.n || 1), 0);
+  return [
+    `Desk report: ${item.name} (${item.profile || 'default'} profile)`,
+    `Open ${views.has(item.id) ? 'yes' : 'no'}, on screen ${S.panes.includes(item.id) ? 'yes' : 'no'}, panes ${S.panes.length}, zoom ${item.zoom || 1}, window ${innerWidth}x${innerHeight}`,
+    `Last 10 minutes: ${count('page load')} page loads, ${count('loading frame')} frame loads, ${count('title changed')} title changes, ${count('focus')} focus, ${count('blur')} blur, ${count('failed')} failed, ${count('crashed')} crashes, ${count('froze')} freezes`,
+    `Browser: ${navigator.userAgent}`,
+    '',
+    ...log.slice(-60).map((x) => `${since(x.at)} ago  ${x.kind}${x.n ? ` ×${x.n}` : ''}  ${x.detail}`),
+  ].join('\n');
+}
+async function copyHealthReport(item) {
+  try { await navigator.clipboard.writeText(healthReport(item)); toast(`Copied a report on ${item.name}. Paste it into the chat.`); } catch { toast('Couldn\'t copy the report'); }
+}
+async function resetProfile(item) {
+  if (!confirm(`Sign ${item.name} out and clear what it has stored? You'll need to sign in again. Other apps aren't affected.`)) return;
+  destroyView(item.id);
+  const r = await window.desk?.resetProfile?.(partitionFor(item));
+  if (!r?.ok) toast(r?.error || 'Couldn\'t reset it');
+  if (S.panes.includes(item.id)) { ensureView(item); layout(); }
+  if (r?.ok) toast(`${item.name} reset. Sign in again.`);
+}
 function partitionFor(item) {
   const p = String(item.profile || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
   return p ? `persist:desk-${p}` : 'persist:desk';
@@ -781,6 +839,8 @@ function itemMenu(item, x, y) {
     if (item.kind === 'calendar') entries.push(['Calendar accounts…', () => openCalSettings()]);
     if (item.kind === 'web') entries.push(['Open in browser', () => openExternal(views.get(item.id)?.url || item.url)]);
     if (loaded && item.kind === 'web') entries.push(['Reload', () => views.get(item.id).el.reload?.()]);
+    if (loaded && item.kind === 'web') entries.push(['Copy a report on this app', () => copyHealthReport(item)]);
+    if (item.kind === 'web') entries.push(['Sign out and reset…', () => resetProfile(item)]);
     if (loaded && !isTab) entries.push(['Unload (free memory)', () => unload(item.id)]);
   }
   entries.push('-');

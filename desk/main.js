@@ -1,6 +1,6 @@
 // Desk: main process.
 // Owns the window, the global hotkey, native-app launching and popup routing.
-const { app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net, systemPreferences, nativeImage, clipboard, Notification, desktopCapturer } = require('electron');
+const { session, app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net, systemPreferences, nativeImage, clipboard, Notification, desktopCapturer } = require('electron');
 const os = require('os');
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -315,6 +315,16 @@ function allowScreenSharing(ses) {
     } catch { callback({}); }
   }, { useSystemPicker: true });
 }
+
+// Signs an app out and clears what it stored, for when a site gets stuck
+// (for example Outlook reloading over and over). Only Desk's own profiles.
+ipcMain.handle('desk:reset-profile', async (_e, partition) => {
+  if (!/^persist:desk(-[a-z0-9_-]+)?$/.test(partition || '')) return { ok: false, error: 'Not a Desk profile' };
+  const ses = session.fromPartition(partition);
+  await ses.clearStorageData();
+  await ses.clearCache();
+  return { ok: true };
+});
 
 ipcMain.handle('desk:launch', (_e, appName) => {
   if (process.platform !== 'darwin') return { ok: false, error: 'macOS only' };
