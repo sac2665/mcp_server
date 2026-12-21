@@ -216,7 +216,11 @@ function ensureView(item) {
     if (v.title === e.title) return;
     v.title = e.title;
     const m = e.title.match(/\((\d[\d,]*)\)/);       // "Inbox (12)" style unread counts
-    v.badge = m ? m[1] : '';
+    // Outlook flips its title every second or two (new-mail alerts), so a
+    // count shows at once but only clears once it has stayed gone for 5s.
+    clearTimeout(v.badgeTimer);
+    if (m) v.badge = m[1];
+    else if (v.badge) v.badgeTimer = setTimeout(() => { v.badge = ''; renderNav(); }, 5000);
     if (S.tabs.includes(item)) item.name = e.title.replace(/\s*[-|–—]\s*[^-|–—]*$/, '') || item.name;
     renderNav(); paintPanes();
   });

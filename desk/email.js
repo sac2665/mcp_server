@@ -88,10 +88,12 @@ async function graph(token, url, headers = {}) {
   return j;
 }
 
-function signInWindow(url, partition) {
+function signInWindow(url) {
   return new Promise((resolve, reject) => {
     const w = new BrowserWindow({ width: 520, height: 720, title: 'Sign in to Microsoft', parent: mainWin() || undefined,
-      webPreferences: { partition: /^persist:desk(-[a-z0-9]+)?$/.test(partition || '') ? partition : `ms-signin-${Date.now()}` } });
+      // Its own throwaway profile: signing in here inside an Outlook pane's
+      // profile can leave that pane's Outlook confused about who's signed in.
+      webPreferences: { partition: `ms-signin-${Date.now()}` } });
     let done = false;
     const check = (u) => {
       if (!u.startsWith(MS_REDIRECT)) return false;
@@ -118,7 +120,7 @@ async function addMicrosoft({ partition, profile } = {}) {
   const state = b64url(crypto.randomBytes(16));
   const q = new URLSearchParams({ client_id: S.msClientId, response_type: 'code', redirect_uri: MS_REDIRECT, response_mode: 'query',
     scope: `${MS_SCOPE} https://graph.microsoft.com/Calendars.Read`, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account', state });
-  const p = await signInWindow(`${MS}/authorize?${q}`, partition);
+  const p = await signInWindow(`${MS}/authorize?${q}`);
   if (p.get('state') !== state) throw new Error('Sign-in got mixed up. Try again.');
   const j = await msToken({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: MS_REDIRECT, code_verifier: verifier });
   const me = await graph(j.access_token, '/me?$select=mail,userPrincipalName,displayName');
