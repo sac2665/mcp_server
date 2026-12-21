@@ -47,7 +47,8 @@ function paintSuggestions() {
 }
 
 function addSuggestion(s) {
-  addTodo(s.due ? `${s.task} (by ${s.due})` : s.task, { source: s.link ? { url: s.link, title: `Email from ${s.from}`, profile: s.profile } : { title: `email from ${s.from}` } });
+  // New ones go at the top, so they show on Home (which lists the first five).
+  addTodo(s.due ? `${s.task} (by ${s.due})` : s.task, { top: true, source: s.link ? { url: s.link, title: `Email from ${s.from}`, profile: s.profile } : { title: `email from ${s.from}` } });
 }
 
 document.addEventListener('click', (e) => {
@@ -215,6 +216,11 @@ function demoEmail() {
   const api = emApi();
   if (!api) return;
   api.onState(emailState);
-  api.onAutoAdded((list) => { list.forEach(addSuggestion); toast(`${list.length} to-do${list.length > 1 ? 's' : ''} added from your email`); });
+  api.onAutoAdded((list) => {
+    list = list.filter((x) => x.task?.trim());
+    if (!list.length) return;
+    list.forEach(addSuggestion);
+    toast(list.length === 1 ? `Added to your to-do list: ${list[0].task}` : `${list.length} to-dos added from your email, at the top of your list`);
+  });
   emailState(await api.state());
 })();
