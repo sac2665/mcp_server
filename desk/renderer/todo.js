@@ -36,8 +36,10 @@ drawer.className = 'todo';
 drawer.innerHTML = `
   <div class="todo-head"><h3>To-do</h3><span class="todo-sub"></span><button class="pbtn" data-t="close" title="Close (⌘J)">×</button></div>
   <form class="todo-add"><input placeholder="Add a to-do and press Enter" autocomplete="off" spellcheck="true"></form>
-  <div class="todo-suggest" id="todo-suggest"></div>
-  <div class="todo-list"></div>
+  <div class="todo-scroll">
+    <div class="todo-suggest" id="todo-suggest"></div>
+    <div class="todo-list"></div>
+  </div>
   <div class="todo-foot"></div>`;
 document.body.appendChild(drawer);
 const todoInput = drawer.querySelector('.todo-add input');

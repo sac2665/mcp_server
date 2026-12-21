@@ -707,3 +707,8 @@ a.todo-src:hover { color: var(--accent); }
 .sg-row { min-width: 0; }
 .sg-task { overflow-wrap: anywhere; }
 .sg-acts { flex-shrink: 0; }
+/* Suggestions and your to-dos scroll together. */
+.todo-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.todo-scroll .todo-list { flex: none; overflow: visible; }
+.todo-scroll::-webkit-scrollbar { width: 6px; }
+.todo-scroll::-webkit-scrollbar-thumb { background: #2c2c2c; border-radius: 3px; }
