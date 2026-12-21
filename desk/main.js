@@ -695,8 +695,10 @@ ipcMain.handle('pty:spawn', (_e, { id, cols, rows, cwd }) => {
     name: 'xterm-256color', cols, rows, cwd: cwd || app.getPath('home'),
     env: { ...process.env, TERM_PROGRAM: 'Desk', COLORTERM: 'truecolor' },
   });
-  p.onData((data) => win?.webContents.send('pty:data', id, data));
-  p.onExit(() => { terms.delete(id); win?.webContents.send('pty:exit', id); });
+  // The window can be gone while a shell is still printing (Desk quitting).
+  const toPage = (...a) => { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(...a); };
+  p.onData((data) => toPage('pty:data', id, data));
+  p.onExit(() => { terms.delete(id); toPage('pty:exit', id); });
   terms.set(id, p);
   return { ok: true };
 });
@@ -742,7 +744,11 @@ function buildMenu() {
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
 let quitting = false;
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', () => {
+  quitting = true;
+  for (const p of terms.values()) { try { p.kill(); } catch {} }
+  terms.clear();
+});
 
 app.whenReady().then(() => {
   // First run of the installed app: start Desk at login (switch off in the Desk menu).

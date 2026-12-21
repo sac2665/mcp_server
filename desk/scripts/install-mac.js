@@ -224,7 +224,49 @@ run('iconutil', ['-c', 'icns', iconset, '-o', path.join(dest, 'Contents', 'Resou
 fs.rmSync(path.dirname(iconset), { recursive: true, force: true });
 
 // Sign it for this Mac only, so macOS runs it and remembers its permissions.
-run('codesign', ['--force', '--deep', '--sign', '-', dest]);
+// A throwaway ("ad hoc") signature changes with every install, and macOS
+// then treats Desk as a new app and asks for Accessibility and the rest
+// again. So Desk makes its own signing certificate once, keeps it in your
+// login keychain, and signs every install with it.
+const IDENTITY = 'Desk Local Signing';
+function signingIdentity() {
+  const has = () => { try { return run('security', ['find-identity', '-p', 'codesigning']).toString().includes(IDENTITY); } catch { return false; } };
+  if (has()) return IDENTITY;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-sign-'));
+  try {
+    const conf = path.join(tmp, 'c.cnf');
+    fs.writeFileSync(conf, `[req]
+distinguished_name=dn
+x509_extensions=ext
+prompt=no
+[dn]
+CN=${IDENTITY}
+[ext]
+basicConstraints=critical,CA:false
+keyUsage=critical,digitalSignature
+extendedKeyUsage=critical,codeSigning
+`);
+    const ossl = fs.existsSync('/usr/bin/openssl') ? '/usr/bin/openssl' : 'openssl';   // macOS's own, whose files Keychain can read
+    run(ossl, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '3650', '-config', conf,
+      '-keyout', path.join(tmp, 'k.pem'), '-out', path.join(tmp, 'c.pem')]);
+    run(ossl, ['pkcs12', '-export', '-inkey', path.join(tmp, 'k.pem'), '-in', path.join(tmp, 'c.pem'),
+      '-out', path.join(tmp, 'd.p12'), '-passout', 'pass:desk', '-name', IDENTITY]);
+    run('security', ['import', path.join(tmp, 'd.p12'), '-k', path.join(os.homedir(), 'Library', 'Keychains', 'login.keychain-db'),
+      '-P', 'desk', '-T', '/usr/bin/codesign']);
+    return has() ? IDENTITY : null;
+  } catch (e) {
+    console.warn('Couldn\'t make a signing certificate, so macOS may ask for permissions again after updates:', e.message);
+    return null;
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+const identity = signingIdentity();
+try {
+  run('codesign', ['--force', '--deep', '--sign', identity || '-', dest]);
+} catch (e) {
+  console.warn('Signing with the Desk certificate failed, using a one-off signature instead:', e.message);
+  run('codesign', ['--force', '--deep', '--sign', '-', dest]);
+}
+if (identity) console.log('Signed with your Desk certificate, so permissions stick across updates.');
 try { run('touch', [dest]); run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-f', dest]); } catch {}
 
 // "Add to Desk To-do" in every app's right-click > Services menu.
