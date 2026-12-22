@@ -163,7 +163,26 @@ if (process.platform !== 'darwin') { console.error('This only works on a Mac.');
 const here = path.resolve(__dirname, '..');
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'pipe', ...opts });
 const src = path.join(here, 'node_modules', 'electron', 'dist', 'Electron.app');
-if (!fs.existsSync(src)) { console.error('Run "npm install" in the desk folder first.'); process.exit(1); }
+const electronDir = path.join(here, 'node_modules', 'electron');
+if (!fs.existsSync(electronDir)) { console.error('Run "npm install" in the desk folder first.'); process.exit(1); }
+
+// Check this Mac can run it before touching the Desk that's installed now.
+const macOS = run('sw_vers', ['-productVersion']).toString().trim();
+if (parseInt(macOS, 10) < 13) { console.error(`Desk now needs macOS 13 or later, and this Mac has ${macOS}. Your current Desk hasn't been changed.`); process.exit(1); }
+
+// Electron no longer downloads its app during "npm install", so fetch it here.
+const wantElectron = require(path.join(electronDir, 'package.json')).version;
+const haveElectron = () => { try { return fs.readFileSync(path.join(electronDir, 'dist', 'version'), 'utf8').trim().replace(/^v/, ''); } catch { return ''; } };
+if (haveElectron() !== wantElectron || !fs.existsSync(src)) {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major < 22 || (major === 22 && minor < 12)) {
+    console.error(`Desk's update needs Node 22.12 or later, and you have ${process.versions.node}. Get the current one from https://nodejs.org, then run this again. Your current Desk hasn't been changed.`);
+    process.exit(1);
+  }
+  console.log(`Downloading Electron ${wantElectron}…`);
+  try { run(process.execPath, [path.join(electronDir, 'install.js')], { stdio: 'inherit' }); } catch { /* checked below */ }
+  if (haveElectron() !== wantElectron || !fs.existsSync(src)) { console.error('Couldn\'t download Electron. Check your connection and run this again. Your current Desk hasn\'t been changed.'); process.exit(1); }
+}
 
 // /Applications if we can write there, otherwise ~/Applications.
 let appsDir = '/Applications';
@@ -209,6 +228,7 @@ set('CFBundleShortVersionString', pkg.version);
 set('NSLocationUsageDescription', 'Desk shows the weather where you are.');
 set('NSLocationWhenInUseUsageDescription', 'Desk shows the weather where you are.');
 set('NSMicrophoneUsageDescription', 'Desk uses your microphone for Teams, Zoom and Meet calls you join inside Desk.');
+set('NSAudioCaptureUsageDescription', 'Desk uses this to share your Mac\'s sound when you share your screen on a call.');
 set('NSCameraUsageDescription', 'Desk uses your camera for Teams, Zoom and Meet calls you join inside Desk.');
 // desk:// links, used by the "Add to Desk To-do" Quick Action below.
 run('plutil', ['-replace', 'CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLName: 'Desk', CFBundleURLSchemes: ['desk'] }]), plist]);

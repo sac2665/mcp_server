@@ -82,6 +82,12 @@ Press ⌘J from anywhere, including inside Outlook or a terminal, and the list s
 
 Give a to-do a time and it blocks out that slot in the calendar. Either type it in, like `Call Priya tomorrow at 10am for 5 min`, or hover a to-do and click ◷ to pick a date, time and length (5 minutes up to 2 hours; 15 if you don't say). Timed to-dos show as dashed orange blocks; click one for Done or Change time. Desk pops up a reminder when it's due. These blocks live in Desk's calendar only, not in Outlook.
 
+## If a web app flashes or goes blank
+
+Right-click it in the sidebar and choose **Watch for flashing (1 minute)**, then carry on using it. Desk compares what the page draws with what its own window shows, and works out which of the two went blank. It keeps only brightness numbers, never pictures of your screen. When it finishes, right-click again and choose **Copy a report on this app**.
+
+Desk needs macOS 13 or later, and Node 22.12 or later to install.
+
 ## From your phone
 
 Send to-dos and things to read later from your iPhone. In Desk press ⌘K, choose **Add from your phone…**, and type your tunnel address (the one from "An HTTPS address" below). Desk shows:

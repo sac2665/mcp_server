@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('desk', {
   openExternal: (url) => ipcRenderer.invoke('desk:open-external', url),
   onOpenUrl: (fn) => ipcRenderer.on('desk:open-url', (_e, url, fromId) => fn(url, fromId)),
   onSummoned: (fn) => ipcRenderer.on('desk:summoned', () => fn()),
+  watchFlash: (id, rect, ms) => ipcRenderer.invoke('desk:watch-flash', id, rect, ms),
+  onGpuGone: (fn) => ipcRenderer.on('desk:gpu-gone', (_e, why) => fn(why)),
   onRedraw: (fn) => ipcRenderer.on('desk:redraw', () => fn()),
   swapDisplay: () => ipcRenderer.invoke('desk:swap-display'),
   popout: (url, partition) => ipcRenderer.invoke('desk:popout', url, partition),

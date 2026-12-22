@@ -1,6 +1,6 @@
 // Desk: main process.
 // Owns the window, the global hotkey, native-app launching and popup routing.
-const { session, app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net, systemPreferences, nativeImage, clipboard, Notification, desktopCapturer } = require('electron');
+const { webContents, session, app, BrowserWindow, Menu, globalShortcut, ipcMain, shell, nativeTheme, screen, net, systemPreferences, nativeImage, clipboard, ClipboardItem, Notification, desktopCapturer } = require('electron');
 const os = require('os');
 const fs = require('fs');
 const { execFile } = require('child_process');
@@ -20,6 +20,21 @@ if (GFX.noGpu) app.disableHardwareAcceleration();
 // every hidden app (WhatsApp, all three mailboxes) running at full speed.
 app.commandLine.appendSwitch('disable-features', 'MacWebContentsOcclusion,CalculateNativeWinOcclusion');
 ipcMain.handle('desk:graphics', () => GFX);
+// If the graphics process dies, every page blinks at once. Note it, so it
+// shows up in an app's report.
+app.on('child-process-gone', (_e, d) => {
+  if (d.type === 'GPU' && win && !win.isDestroyed()) win.webContents.send('desk:gpu-gone', d.reason);
+});
+const flashwatch = require('./flashwatch');
+let watching = false;
+ipcMain.handle('desk:watch-flash', async (_e, id, rect, ms) => {
+  const guest = webContents.fromId(id);
+  if (watching || !win || !guest || guest.getType() !== 'webview') return { error: watching ? 'Already watching an app' : 'That app isn\'t open' };
+  watching = true;
+  const r = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
+  try { return await flashwatch.watch({ win, guest, rect: () => r, ms: Math.min(60e3, ms || 60e3) }); }
+  finally { watching = false; }
+});
 ipcMain.handle('desk:set-graphics', (_e, next) => {
   GFX = { plain: !!next?.plain, noGpu: !!next?.noGpu };
   fs.mkdirSync(path.dirname(GFX_FILE), { recursive: true });
@@ -116,11 +131,13 @@ function createWindow() {
   // stay loaded and it comes back instantly from the Dock or Option+Space.
   win.on('close', (e) => { if (process.platform === 'darwin' && !quitting) { e.preventDefault(); win.hide(); } });
   followDeskResize();
-  // Belt and braces for the white screen: when Desk is shown again after
-  // being hidden or minimised, ask the visible pages to redraw. (Not on every
-  // click back into Desk: redrawing makes Outlook lay itself out again.)
-  for (const ev of ['show', 'restore']) win.on(ev, () => win.webContents.send('desk:redraw'));
-  screen.on('display-metrics-changed', () => win?.webContents.send('desk:redraw'));
+  // Belt and braces for the white screen: when Desk comes back after really
+  // being hidden or minimised, ask the visible pages to redraw. Nothing else
+  // triggers this, because a redraw makes Outlook lay itself out again, which
+  // you can see.
+  let wasHidden = false;
+  for (const ev of ['hide', 'minimize']) win.on(ev, () => { wasHidden = true; });
+  for (const ev of ['show', 'restore']) win.on(ev, () => { if (wasHidden) { wasHidden = false; win.webContents.send('desk:redraw'); } });
 }
 
 // Links inside a web app: real popups (OAuth sign-in windows) stay popups,
@@ -303,7 +320,7 @@ function attachContextMenu(contents) {
     if (p.linkURL && isPage) {
       items.push({ label: 'Open link in a new tab', click: () => open(p.linkURL) });
       items.push({ label: 'Open link in browser', click: () => shell.openExternal(p.linkURL) });
-      items.push({ label: 'Copy link', click: () => clipboard.writeText(p.linkURL) });
+      items.push({ label: 'Copy link', click: () => { clipboard.writeText(p.linkURL); } });
       items.push({ label: 'Add link to to-do', click: () => sendTodo(p.linkText || p.linkURL, { url: p.linkURL, title: p.linkText || p.linkURL }) });
       items.push({ type: 'separator' });
     }
@@ -334,15 +351,33 @@ const GRAB_SCRIPT = `tell application "System Events"
   keystroke "c" using command down
   return appName
 end tell`;
-function addSelectionAnywhere() {
+// Everything on the clipboard (text, formatting, pictures, files), so it can go back.
+async function saveClipboard() {
+  const items = [];
+  for (const item of await clipboard.read()) {
+    const data = {};
+    for (const type of item.types) { try { data[type] = await item.getType(type); } catch { /* gone already */ } }
+    if (Object.keys(data).length) items.push(data);
+  }
+  return items;
+}
+async function restoreClipboard(items) {
+  if (!items.length) return clipboard.clear();
+  try { await clipboard.write(items.map((data) => new ClipboardItem(data))); }
+  catch {                                            // something in there can't be written back: keep the text
+    const text = items.map((data) => data['text/plain']).find(Boolean);
+    if (text) await clipboard.writeText(await text.text());
+  }
+}
+async function addSelectionAnywhere() {
   if (process.platform !== 'darwin') return;
-  const saved = { text: clipboard.readText(), html: clipboard.readHTML(), rtf: clipboard.readRTF() };
+  const saved = await saveClipboard().catch(() => []);
   const marker = `desk-${Date.now()}`;
-  clipboard.writeText(marker);
+  await clipboard.writeText(marker);
   execFile('osascript', ['-e', GRAB_SCRIPT], (err, out) => {
-    setTimeout(() => {
-      const got = clipboard.readText();
-      clipboard.write(saved);                        // put the clipboard back as it was
+    setTimeout(async () => {
+      const got = await clipboard.readText().catch(() => '');
+      await restoreClipboard(saved).catch(() => {});  // put the clipboard back as it was
       if (err) {
         const msg = String(err.message);
         const which = /-1743/.test(msg) ? 'automation' : 'copy';
@@ -501,7 +536,7 @@ async function pollCodes() {
       const text = r.text || decodeAttributed(r.body);
       const code = findCode(text);
       if (!code) continue;
-      clipboard.writeText(code);
+      await clipboard.writeText(code);
       if (Notification.isSupported()) new Notification({ title: `Code ${code} copied`, body: 'Paste it with ⌘V', silent: true }).show();
       win?.webContents.send('desk:code', { code, text: text.slice(0, 200), sender: r.sender || '' });
     }

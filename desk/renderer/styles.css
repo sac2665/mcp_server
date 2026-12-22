@@ -139,8 +139,7 @@ body.compact .badge-mini { display: block; }
   position: absolute; border: 0; background: #fff;
   border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px); overflow: hidden;
 }
-.view.parked { left: 0 !important; top: 0 !important; width: 100px !important; height: 100px !important;
-  visibility: hidden; pointer-events: none; z-index: -1; }
+.view.parked { visibility: hidden; pointer-events: none; z-index: -1; }
 
 .placeholder { background: var(--panel-2); display: grid; place-items: center; text-align: center; color: var(--muted); }
 .placeholder .ph-inner { display: grid; justify-items: center; gap: 10px; }

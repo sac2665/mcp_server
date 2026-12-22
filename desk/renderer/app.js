@@ -264,6 +264,34 @@ function watchHealth(item, v, wv) {
   wv.addEventListener('did-start-loading', () => { let main = true; try { main = wv.isLoadingMainFrame(); } catch {} note(v, main ? 'loading page' : 'loading frame'); });
   wv.addEventListener('page-title-updated', () => note(v, 'title changed'));
   wv.addEventListener('blur', () => note(v, 'blur'));
+  let size = '';
+  new ResizeObserver(() => { const s = `${wv.offsetWidth}x${wv.offsetHeight}`; if (s !== size) { size = s; note(v, 'resized', s); } }).observe(wv);
+}
+window.desk?.onGpuGone?.((why) => { for (const v of views.values()) note(v, 'graphics restarted', why); });
+// Watches an app for a minute and adds what it saw to that app's report.
+async function watchFlashing(item, ms) {
+  const v = views.get(item.id);
+  if (!v?.el?.getWebContentsId || !S.panes.includes(item.id)) return toast(`Open ${item.name} first`);
+  const b = v.el.getBoundingClientRect();
+  toast(`Watching ${item.name} for a minute. Carry on using it as normal.`);
+  const r = await window.desk.watchFlash(v.el.getWebContentsId(), { x: b.x, y: b.y, width: b.width, height: b.height }, ms);
+  if (r.error) return toast(r.error);
+  v.flash = { ...r, at: Date.now() };
+  const n = Math.max(r.page.length, r.shown.length);
+  toast(`${n ? `Caught ${n} flash${n === 1 ? '' : 'es'}` : 'No flashes caught'}. Right-click ${item.name} > “Copy a report on this app”.`);
+}
+function flashReport(v) {
+  const f = v?.flash;
+  if (!f) return ['Flash watch: not run'];
+  // The same moment in both lists means the page itself went blank.
+  const inPage = (x) => f.page.some((p) => Math.abs(p.at - x.at) < 250);
+  const line = (x, who) => {
+    const near = (v.log || []).filter((e) => e.at <= x.at + 100 && x.at - e.at < 1500).slice(-4).map((e) => `${e.kind} ${e.detail} (${x.at - e.at}ms before)`);
+    return `  ${new Date(x.at).toLocaleTimeString('en-GB')}  ${who}  ${x.blank ? 'blank' : 'jump'} ${x.from}→${x.to} for ${x.ms}ms${x.back ? '' : ' (still going at the end)'}${near.length ? `  after: ${near.join(', ')}` : ''}`;
+  };
+  const desk = f.shown.filter((x) => !inPage(x));
+  return [`Flash watch: ${f.samples} checks, ${f.page.length} in the page itself, ${desk.length} only in Desk's window`,
+    ...f.page.slice(0, 20).map((x) => line(x, 'page')), ...desk.slice(0, 20).map((x) => line(x, 'Desk'))];
 }
 function healthReport(item) {
   const v = views.get(item.id);
@@ -276,6 +304,9 @@ function healthReport(item) {
     `Open ${views.has(item.id) ? 'yes' : 'no'}, on screen ${S.panes.includes(item.id) ? 'yes' : 'no'}, panes ${S.panes.length}, zoom ${item.zoom || 1}, window ${innerWidth}x${innerHeight}`,
     `Last 10 minutes: ${count('page load')} page loads, ${count('loading frame')} frame loads, ${count('title changed')} title changes, ${count('focus')} focus, ${count('blur')} blur, ${count('failed')} failed, ${count('crashed')} crashes, ${count('froze')} freezes`,
     `Browser: ${navigator.userAgent}`,
+    `Graphics: ${GFX.plain ? 'plain window' : 'see-through window'}, acceleration ${GFX.noGpu ? 'off' : 'on'}, scale ${devicePixelRatio}`,
+    `Also: ${count('resized')} resizes, ${count('redraw')} redraws, ${count('graphics restarted')} graphics restarts`,
+    ...flashReport(v),
     '',
     ...log.slice(-60).map((x) => `${since(x.at)} ago  ${x.kind}${x.n ? ` ×${x.n}` : ''}  ${x.detail}`),
   ].join('\n');
@@ -368,12 +399,12 @@ function redrawViews() {
       const el = views.get(id)?.el;
       if (el?.tagName !== 'WEBVIEW') continue;
       const w = el.style.width;
+      note(views.get(id), 'redraw');
       el.style.width = `calc(${w} - 1px)`;
       requestAnimationFrame(() => requestAnimationFrame(() => { el.style.width = w; }));
     }
   }, 120);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) redrawViews(); });
 function partitionFor(item) {
   const p = String(item.profile || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
   return p ? `persist:desk-${p}` : 'persist:desk';
@@ -468,6 +499,12 @@ function geom(i, n) {
   return { left: `calc(${GAP}px + ${i} * (${w} + ${GAP}px))`, width: `calc(${w})` };
 }
 
+function placeView(v, g) {
+  Object.assign(v.el.style, {
+    left: `calc(${g.left} + 1px)`, width: `calc(${g.width} - 2px)`,
+    top: `${GAP + 1 + HEAD}px`, height: `calc(100% - ${GAP * 2 + 2 + HEAD}px)`,
+  });
+}
 function layout() {
   const stage = $('#stage');
   const n = S.panes.length;
@@ -486,12 +523,15 @@ function layout() {
   // Views: visible ones sit inside their pane, the rest are parked (still alive, never reloaded).
   for (const [id, v] of views) {
     const i = S.panes.indexOf(id);
-    if (i === -1) { v.el.classList.add('parked'); continue; }
+    if (i === -1) {
+      // Hidden, but kept at its size: shrinking it made Outlook rebuild its
+      // whole layout, tiny and then full size, on every switch.
+      if (!v.el.style.width) placeView(v, geom(0, 1));
+      v.el.classList.add('parked');
+      continue;
+    }
     const g = geom(i, n);
-    Object.assign(v.el.style, {
-      left: `calc(${g.left} + 1px)`, width: `calc(${g.width} - 2px)`,
-      top: `${GAP + 1 + HEAD}px`, height: `calc(100% - ${GAP * 2 + 2 + HEAD}px)`,
-    });
+    placeView(v, g);
     const wasParked = v.el.classList.contains('parked');
     v.el.classList.remove('parked');
     if (wasParked && id === 'calendar') requestAnimationFrame(() => paintCalendar(true));
@@ -930,6 +970,7 @@ function itemMenu(item, x, y) {
     if (item.kind === 'web') entries.push(['Open in browser', () => openExternal(views.get(item.id)?.url || item.url)]);
     if (loaded && item.kind === 'web') entries.push(['Reload', () => views.get(item.id).el.reload?.()]);
     if (loaded && item.kind === 'web') entries.push(['Redraw (if it’s blank)', () => redrawViews()]);
+    if (loaded && item.kind === 'web' && window.desk?.watchFlash) entries.push(['Watch for flashing (1 minute)', () => watchFlashing(item)]);
     if (loaded && item.kind === 'web') entries.push(['Copy a report on this app', () => copyHealthReport(item)]);
     if (item.kind === 'web') entries.push(['Sign out and reset…', () => resetProfile(item)]);
     if (loaded && !isTab) entries.push(['Unload (free memory)', () => unload(item.id)]);
@@ -1105,7 +1146,7 @@ if (window.desk) {
   window.desk.onPermission?.((which) => permissionHelp(which, { name: 'Desk' }));
   if (S.codes && window.desk.platform === 'darwin') setTimeout(() => startCodes(), 1500);
   window.desk.onShortcut((k) => { if (!$('#palette').hidden && k.key === 'k') closePalette(); else shortcut(k); });
-  window.desk.onSummoned(() => { focusView(); redrawViews(); });
+  window.desk.onSummoned(() => focusView());
   window.desk.onRedraw?.(() => redrawViews());
 }
 
