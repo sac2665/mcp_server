@@ -939,6 +939,7 @@ function renderPalette() {
   const cmds = [
     ...(split ? [] : [{ name: 'Open to-do list', key: '⌘J', run: () => toggleTodo(true) }, { name: 'Docs', run: () => openDocsList() }, { name: 'Calls: join in Desk, notetaker…', run: () => openCallSettings() },
       { name: 'Add from your phone…', run: () => openPhoneSetup() },
+      { name: NEWS.hidden ? 'Show news on Home' : 'Hide news on Home', run: () => toggleNews() },
       { name: `Flicker fix: plain window, square page corners (${GFX.plain ? 'on' : 'off'}, restarts Desk)`, run: () => setGraphics({ plain: !GFX.plain }) },
       { name: `Flicker fix: graphics acceleration off (${GFX.noGpu ? 'on' : 'off'}, restarts Desk)`, run: () => setGraphics({ noGpu: !GFX.noGpu }) }]),
     { name: 'New terminal', key: '⌘E', run: (sh) => newTerminal({ split: split || sh }) },

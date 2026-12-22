@@ -191,6 +191,14 @@ Every request through the tunnel needs the key, and anyone who has it can read a
 
 **Deliveries** come from order and shipping emails in your connected email accounts (see below). Click one to open its tracking page, × to hide it.
 
+## News on the home page
+
+The card shows Times headlines from the last two days, newest first, by section. Click one to read it in Desk. The first time, sign in with your Times account; it stays signed in. Stories share one tab, and Shift-click opens one in a tab of its own.
+
+The headlines come from Google News, because The Times has no feed of its own. They refresh every 15 minutes while Home is open.
+
+The **X** tab shows your own feed, signed in as you. It only loads when you pick it, goes quiet when you leave Home, and closes after ten minutes away. To hide the card, press ⌘K and type "news".
+
 ## Email: deliveries and to-do suggestions
 
 Desk reads your email directly from Microsoft and Google, read-only. Apple Mail isn't involved and nothing is downloaded to the Mac. Every 15 minutes it looks at new emails and:
