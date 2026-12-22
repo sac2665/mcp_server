@@ -471,6 +471,21 @@ function findAppPath(name) {
       (err, out) => resolve(err ? null : String(out).split('\n').find(Boolean) || null));
   });
 }
+// Mac app icons carry a see-through margin and a soft shadow, which makes them
+// look smaller than everything beside them. Cut down to the solid part.
+function trimIcon(img) {
+  const { width: w, height: h } = img.getSize(1);
+  const px = img.toBitmap({ scaleFactor: 1 });
+  if (px.length !== w * h * 4) return img;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (px[(y * w + x) * 4 + 3] > 200) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  }
+  if (x1 < 0) return img;
+  const side = Math.min(w, h, Math.max(x1 - x0, y1 - y0) + 1);
+  const at = (a, b, max) => Math.max(0, Math.min(max - side, Math.round((a + b + 1 - side) / 2)));
+  return img.crop({ x: at(x0, x1, w), y: at(y0, y1, h), width: side, height: side });
+}
 ipcMain.handle('desk:app-icon', async (_e, appName) => {
   if (process.platform !== 'darwin' || !appName) return null;
   if (iconCache.has(appName)) return iconCache.get(appName);
@@ -478,9 +493,9 @@ ipcMain.handle('desk:app-icon', async (_e, appName) => {
   try {
     const p = await findAppPath(appName);
     if (p) {
-      let img = await nativeImage.createThumbnailFromPath(p, { width: 128, height: 128 }).catch(() => null);
+      let img = await nativeImage.createThumbnailFromPath(p, { width: 256, height: 256 }).catch(() => null);
       if (!img || img.isEmpty()) img = await app.getFileIcon(p, { size: 'normal' });
-      if (img && !img.isEmpty()) url = img.toDataURL();
+      if (img && !img.isEmpty()) url = trimIcon(img).toDataURL();
     }
   } catch { /* fall back to the letter tile */ }
   iconCache.set(appName, url);

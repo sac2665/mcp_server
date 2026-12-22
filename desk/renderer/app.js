@@ -87,22 +87,67 @@ function navOrder() { return [...spaces().flatMap((sp) => S.apps.filter((a) => (
 function label(item) { const v = views.get(item.id); return (item.kind === 'terminal' && v?.title) || item.name; }
 
 // ---------- Icons ----------
+// Every app gets the same rounded tile. Known apps have a sharp logo stored in
+// Desk (renderer/logos), so it's there before the page has ever been opened.
+// [tile colour, how much of the tile the logo fills]
+const LOGOS = {
+  claude: ['#d97757', 62], chatgpt: ['#fff', 66], grok: ['#111', 58], outlook: ['#fff', 74], gmail: ['#fff', 66], gcal: ['#fff', 72],
+  whatsapp: ['#25d366', 66], messages: ['#fff', 100], linkedin: ['#fff', 100], searchconsole: ['#fff', 70], cloudflare: ['#fff', 76],
+  drive: ['#fff', 68], powerpoint: ['#fff', 76], excel: ['#fff', 76], chrome: ['#fff', 74], music: ['#fff', 100], podcasts: ['#fff', 100],
+  teams: ['#fff', 72], notion: ['#fff', 70], slack: ['#fff', 60], github: ['#fff', 74], figma: ['#fff', 66], shopify: ['#fff', 68],
+  stripe: ['#635bff', 60], xero: ['#fff', 78], dropbox: ['#fff', 66], hubspot: ['#ff7a59', 62], linear: ['#fff', 66], gemini: ['#fff', 70],
+  perplexity: ['#fff', 68], youtube: ['#fff', 74], analytics: ['#fff', 62], meet: ['#fff', 70], google: ['#fff', 64], posthog: ['#fff', 72],
+  spotify: ['#fff', 74], x: ['#fff', 58], instagram: ['#e1306c', 64], facebook: ['#fff', 76],
+};
+// Which logo an address uses. First match wins, so narrower ones come first.
+const LOGO_SITES = [
+  [/^claude\.(ai|com)$/, 'claude'], [/^(chatgpt\.com|chat\.openai\.com)$/, 'chatgpt'], [/^grok\.com$/, 'grok'],
+  [/^outlook\./, 'outlook'], [/^mail\.google\.com$/, 'gmail'], [/^calendar\.google\.com$/, 'gcal'], [/^drive\.google\.com$/, 'drive'],
+  [/^meet\.google\.com$/, 'meet'], [/^gemini\.google\.com$/, 'gemini'], [/^analytics\.google\.com$/, 'analytics'], [/^(www\.)?google\.(com|co\.uk)$/, 'google'],
+  [/^(web|www)\.whatsapp\.com$/, 'whatsapp'], [/^teams\.(microsoft|live|cloud\.microsoft)/, 'teams'], [/(^|\.)linkedin\.com$/, 'linkedin'],
+  [/^dash\.cloudflare\.com$|^(www\.)?cloudflare\.com$/, 'cloudflare'], [/(^|\.)notion\.(so|com)$/, 'notion'], [/(^|\.)slack\.com$/, 'slack'],
+  [/^(gist\.)?github\.com$/, 'github'], [/^(www\.)?figma\.com$/, 'figma'], [/^(admin|www|partners)\.shopify\.com$/, 'shopify'],
+  [/^(dashboard|www)\.stripe\.com$/, 'stripe'], [/^(go|www|login)\.xero\.com$/, 'xero'], [/^(www\.)?dropbox\.com$/, 'dropbox'],
+  [/^app[\w-]*\.hubspot\.com$/, 'hubspot'], [/^linear\.app$/, 'linear'], [/^(www\.)?perplexity\.ai$/, 'perplexity'], [/^(www\.)?youtube\.com$/, 'youtube'],
+  [/^(us|eu|app)\.posthog\.com$/, 'posthog'], [/^open\.spotify\.com$/, 'spotify'], [/^(www\.)?(x|twitter)\.com$/, 'x'],
+  [/^(www\.)?instagram\.com$/, 'instagram'], [/^(www\.)?facebook\.com$/, 'facebook'],
+];
+const LOGO_APPS = { 'Grok Bot': 'grok', Messages: 'messages', 'Microsoft PowerPoint': 'powerpoint', 'Microsoft Excel': 'excel', 'Microsoft Outlook': 'outlook', 'Microsoft Teams': 'teams', 'Google Chrome': 'chrome', Music: 'music', Podcasts: 'podcasts', Slack: 'slack', Notion: 'notion', Figma: 'figma', Spotify: 'spotify', WhatsApp: 'whatsapp', Claude: 'claude', ChatGPT: 'chatgpt' };
+function logoFor(item) {
+  if (item.kind === 'native') return LOGO_APPS[item.native];
+  let u; try { u = new URL(item.url); } catch { return ''; }
+  if (u.hostname === 'search.google.com' && u.pathname.startsWith('/search-console')) return 'searchconsole';
+  return LOGO_SITES.find(([re]) => re.test(u.hostname))?.[1] || '';
+}
+const tile = (size, bg, inner, cls = '') => `<span class="icon ${size} ${cls}" style="background:${bg}">${inner}</span>`;
 function iconHTML(item, size = '') {
   const v = views.get(item.id);
   const letter = esc((item.name || '?')[0].toUpperCase());
   const bg = item.color || '#3a3a44';
   if (item.kind === 'terminal') {
-    return `<span class="icon ${size}" style="background:${bg}"><svg viewBox="0 0 20 20" width="60%" height="60%"><path d="M5 6l4 4-4 4M10.5 14H15" fill="none" stroke="#9cf0b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+    return tile(size, bg, '<svg viewBox="0 0 20 20" width="60%" height="60%"><path d="M5 6l4 4-4 4M10.5 14H15" fill="none" stroke="#9cf0b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>');
   }
-  if (item.kind === 'doc') return `<span class="icon ${size}" style="background:${bg}">▤</span>`;
+  if (item.kind === 'calendar') {                     // today's date, like the Mac's own
+    const d = new Date();
+    return tile(size, '#fff', `<svg viewBox="0 0 32 32"><rect width="32" height="10.5" fill="#ff3b30"/><text x="16" y="8" text-anchor="middle" font-size="7.2" font-weight="700" fill="#fff" letter-spacing=".3">${d.toLocaleDateString('en-GB', { weekday: 'short' }).toUpperCase()}</text><text x="16" y="27" text-anchor="middle" font-size="17.5" font-weight="500" fill="#1c1c1e">${d.getDate()}</text></svg>`, 'full');
+  }
+  if (item.kind === 'doc') return tile(size, bg, '<svg viewBox="0 0 20 20" width="60%" height="60%"><path d="M5 5h10M5 8.5h10M5 12h10M5 15.5h6" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>');
   if (item.kind === 'native') {
     const ic = appIcon(item);
-    if (ic) return `<span class="icon ${size} app-ic" style="background:transparent"><img src="${ic}"></span>`;
+    if (ic) return tile(size, 'transparent', `<img src="${ic}">`);
   }
-  const src = v?.favicon || (item.url && !DEMO ? `https://www.google.com/s2/favicons?domain=${host(item.url)}&sz=64` : '');
-  const img = src && item.kind === 'web' ? `<img src="${esc(src)}">` : '';
-  return `<span class="icon ${size}" style="background:${img ? 'transparent' : bg}">${img || letter}</span>`;
+  const logo = logoFor(item);
+  if (logo) return tile(size, LOGOS[logo][0], `<img src="logos/${logo}.svg" style="width:${LOGOS[logo][1]}%;height:${LOGOS[logo][1]}%">`);
+  // Anything else: the site's own icon on the same tile, largest version first.
+  if (item.kind === 'web' && !DEMO && (item.url || v?.favicon)) {
+    const big = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host(item.url))}&sz=128`;
+    return tile(size, '#fff', `<img src="${esc(big)}" data-next="${esc(v?.favicon || '')}" data-letter="${letter}" data-bg="${esc(bg)}" style="width:64%;height:64%">`);
+  }
+  return tile(size, bg, letter);
 }
+// The calendar's date changes at midnight.
+let iconDay = new Date().getDate();
+setInterval(() => { const d = new Date().getDate(); if (d !== iconDay) { iconDay = d; renderNav(); renderHome(); paintPanes(); } }, 60e3);
 // Mac apps use their real icon, read from the installed app.
 const appIcons = new Map();   // native app name -> data URL, null (none), or a pending Promise
 function appIcon(item) {
@@ -119,7 +164,11 @@ function appIcon(item) {
 document.addEventListener('error', (e) => {           // favicon failed: fall back to the letter tile
   const img = e.target;
   if (img.tagName === 'IMG' && img.parentElement?.classList.contains('icon')) {
-    const span = img.parentElement; span.style.background = '#3a3a44'; img.remove();
+    const next = img.dataset.next;
+    if (next) { img.dataset.next = ''; img.src = next; return; }
+    const span = img.parentElement;
+    span.style.background = img.dataset.bg || '#3a3a44';
+    span.textContent = img.dataset.letter || '';
   }
 }, true);
 

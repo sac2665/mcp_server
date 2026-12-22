@@ -548,7 +548,7 @@ kbd { background: #222; border-color: #2c2c2c; border-radius: 6px; }
 .cal-card { border-radius: 20px; background: #1f1f1f; border-color: #2c2c2c; }
 
 /* Sizing: normal Mac text sizes, soft rounded shapes kept. */
-:root { --side-w: 256px; --pane-head: 44px; --radius: 18px; font-size: 13px; }
+:root { --side-w: 205px; --pane-head: 44px; --radius: 18px; font-size: 13px; }
 .side-top { height: 52px; gap: 8px; }
 .round-btn { width: 32px; height: 32px; }
 .round-btn svg { width: 15px; height: 15px; }
@@ -865,3 +865,12 @@ body.plain .view { border-radius: 0 !important; }
 .phone-warn { font-size: 12px; color: var(--faint); }
 .phone-subj { margin: 0 0 10px; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .phone-modal p { font-size: 13px; color: var(--muted); }
+
+/* Icons: one tile shape everywhere, with a faint edge so dark tiles don't vanish. */
+.icon { box-shadow: inset 0 0 0 .5px rgba(255,255,255,.14); }
+.icon.full svg { width: 100% !important; height: 100% !important; display: block; }
+/* The narrower sidebar still has to leave room for the Mac's window buttons. */
+body:not(.compact) .side-top { gap: 3px; }
+body:not(.compact) .side-top .round-btn { width: 26px; height: 26px; }
+body:not(.compact) .side-top .round-btn svg { width: 13px; height: 13px; }
+body:not(.compact) #sidebar .item { padding: 0 8px; gap: 10px; }
