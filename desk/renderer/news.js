@@ -13,7 +13,7 @@ const NEWS_FRESH = 15 * 60e3;
 const newsCache = {};        // tab -> { at, items, error, loading }
 let newsMore = false;
 const newsPath = () => NEWS_TABS.find((t) => t[0] === NEWS.tab)?.[2] || '';
-const homeShowing = () => !document.getElementById('home').hidden;
+const newsShowing = () => !document.getElementById('home').hidden;
 
 function parseNews(xml) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
@@ -74,7 +74,7 @@ function paintNews() {
 // It goes quiet when you leave Home and closes after ten minutes away.
 let xView = null, xTimer = null;
 function showX(box) {
-  if (!homeShowing()) return;
+  if (!newsShowing()) return;
   clearTimeout(xTimer); xTimer = null;
   if (xView) { try { xView.setAudioMuted(false); } catch { /* still loading */ } return; }
   xView = document.createElement('webview');
@@ -85,7 +85,7 @@ function showX(box) {
 }
 function dropX() { clearTimeout(xTimer); xTimer = null; xView?.remove(); xView = null; }
 new MutationObserver(() => {
-  if (homeShowing()) return loadNews();
+  if (newsShowing()) return loadNews();
   if (xView && !xTimer) { try { xView.setAudioMuted(true); } catch { /* still loading */ } xTimer = setTimeout(dropX, 10 * 60e3); }
 }).observe(document.getElementById('home'), { attributes: true, attributeFilter: ['hidden'] });
 
@@ -114,5 +114,5 @@ document.addEventListener('click', (e) => {
   if (a === 'open') openStory(b.dataset.url, e.shiftKey);
   if (a === 'xopen') openUrl('https://x.com/home');
 });
-setInterval(() => { if (homeShowing() && !document.hidden) loadNews(); }, 5 * 60e3);
+setInterval(() => { if (newsShowing() && !document.hidden) loadNews(); }, 5 * 60e3);
 loadNews();

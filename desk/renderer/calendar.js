@@ -369,9 +369,9 @@ function showEventCard(e, rect) {
       });
     }
     const done = ev.target.closest('[data-tododone]');
-    if (done) { const t = TODO.items.find((x) => x.id === done.dataset.tododone); if (t) { t.done = true; t.doneAt = Date.now(); saveTodos(); paintTodos(); toast('Done'); } card.hidden = true; }
+    if (done) { const t = TODO.items.find((x) => x.id === done.dataset.tododone); if (t) finishTodo(t, done); card.hidden = true; }
     const edit = ev.target.closest('[data-todoedit]');
-    if (edit) { card.hidden = true; toggleTodo(true); const row = drawer.querySelector(`.todo-row[data-id="${edit.dataset.todoedit}"]`); const t = TODO.items.find((x) => x.id === edit.dataset.todoedit); if (row && t) editWhen(row, t); }
+    if (edit) { card.hidden = true; TODO.showAll = true; toggleTodo(true); const row = drawer.querySelector(`.todo-row[data-id="${edit.dataset.todoedit}"]`); const t = TODO.items.find((x) => x.id === edit.dataset.todoedit); if (row && t) editWhen(row, t); }
   };
 }
 document.addEventListener('mousedown', (e) => {

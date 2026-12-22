@@ -892,3 +892,52 @@ body:not(.compact) #sidebar .item { padding: 0 8px; gap: 10px; }
 .nw-more { margin-top: 2px; }
 .nw-x { height: 620px; margin-top: 8px; border-radius: 14px; overflow: hidden; background: #000; }
 .nw-x webview { width: 100%; height: 100%; }
+
+/* To-do: score, the one to do now, and the celebration */
+.todo-score { padding: 2px 16px 0; }
+.score { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.score-ring { position: relative; flex: none; width: 52px; height: 52px; }
+.score-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.score-ring circle { fill: none; stroke: rgba(255,255,255,.09); stroke-width: 5; }
+.score-ring .on { stroke: var(--accent); stroke-linecap: round; }
+.score.met .score-ring .on { stroke: #7ad7a1; }
+.score-ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 17px; font-weight: 650; }
+.score-text { flex: 1; min-width: 0; display: grid; gap: 1px; font-size: 12px; color: var(--muted); }
+.score-text strong { font-size: 14px; font-weight: 600; color: var(--text); }
+.score-week { display: flex; align-items: flex-end; gap: 5px; }
+.score-week span { display: grid; justify-items: center; gap: 4px; font-size: 9.5px; color: var(--faint); }
+.score-week .today { color: var(--text); }
+.score-week i { width: 8px; border-radius: 4px; background: rgba(255,255,255,.09); }
+.score-week i.some { background: rgba(246,160,58,.6); }
+.score-week i.full { background: #7ad7a1; }
+.todo-now { padding: 0 14px; }
+.now.todo-row, .now.ht-row, .now.todo-row:hover { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 10px; padding: 14px; border-radius: 16px; background: linear-gradient(135deg, rgba(246,160,58,.17), rgba(246,160,58,.05)); box-shadow: inset 0 0 0 1px rgba(246,160,58,.25); }
+.now-ico { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: rgba(0,0,0,.25); font-size: 19px; }
+.now-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.now-label { font-size: 11.5px; color: #f5c77a; }
+.now-text.todo-text { flex: none; font-size: 16px; font-weight: 550; line-height: 1.35; max-width: 100%; }
+.home-todo .now-text { cursor: default; }
+.now-btns { display: flex; gap: 8px; margin-top: 9px; }
+.now-done { height: 32px; padding: 0 20px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 650; transition: transform .12s; }
+.now-done:hover { transform: scale(1.04); } .now-done:active { transform: scale(.94); }
+.now-skip { height: 32px; padding: 0 12px; border-radius: 10px; font-size: 13px; color: var(--muted); }
+.now-skip:hover { background: rgba(255,255,255,.07); color: var(--text); }
+.now-none { padding: 10px 4px 14px; font-size: 13px; color: var(--muted); }
+.todo-then { padding: 2px 8px 4px; font-size: 12px; color: var(--faint); }
+.todo-ico { flex: none; width: 20px; text-align: center; font-size: 14px; line-height: 20px; }
+.todo-old { flex: none; padding: 1px 7px; border-radius: 8px; font-size: 11px; line-height: 17px; color: #f5c77a; background: rgba(245,165,36,.12); }
+.todo-up:hover { color: var(--accent); }
+.todo-more { margin: 4px 0 8px; }
+.todo-row.ticking, .ht-row.ticking { opacity: 0; transform: translateX(26px) scale(.97); transition: opacity .22s .16s, transform .26s .14s; pointer-events: none; }
+.ticking .todo-check { animation: tick-pop .3s; }
+.ticking .todo-text, .ticking .ht-text { text-decoration: line-through; color: var(--faint); }
+@keyframes tick-pop { 40% { transform: scale(1.45); } }
+.confetti, .pts-float { position: fixed; z-index: 9999; pointer-events: none; }
+.pts-float { font-size: 17px; font-weight: 700; color: #ffd479; text-shadow: 0 2px 8px rgba(0,0,0,.6); animation: pts-up 1.05s ease-out forwards; }
+@keyframes pts-up { from { opacity: 0; transform: translate(-50%, -40%) scale(.7); } 20% { opacity: 1; transform: translate(-50%, -110%) scale(1.1); } to { opacity: 0; transform: translate(-50%, -260%); } }
+/* Row buttons sit over the row on hover, so the words get the full width */
+.todo-list .todo-row { position: relative; }
+.todo-list .todo-del { position: absolute; top: 7px; right: 6px; background: #303030; }
+.todo-list .todo-clock { right: 28px; }
+.todo-list .todo-up { right: 50px; }
+.todo-list .todo-row:hover .todo-old { visibility: hidden; }

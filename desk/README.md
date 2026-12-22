@@ -82,6 +82,14 @@ Press ⌘J from anywhere, including inside Outlook or a terminal, and the list s
 
 Give a to-do a time and it blocks out that slot in the calendar. Either type it in, like `Call Priya tomorrow at 10am for 5 min`, or hover a to-do and click ◷ to pick a date, time and length (5 minutes up to 2 hours; 15 if you don't say). Timed to-dos show as dashed orange blocks; click one for Done or Change time. Desk pops up a reminder when it's due. These blocks live in Desk's calendar only, not in Outlook.
 
+### Making it fun
+
+- **Do this now** puts one to-do up front. **Not now** passes over it until tomorrow; the ↑ on any other row brings that one up.
+- **Daily goal:** the ring fills as you tick things off. Click it to change the goal (3, 5, 8 or 10).
+- **Points:** 10 for each to-do, plus 2 for every day it has been waiting, up to 40. They add up to levels.
+- **Streak:** days in a row with at least one done. Quiet weekends don't break it.
+- Turn the sound off at the bottom of the list, once you've ticked something off.
+
 ## If a web app flashes or goes blank
 
 Right-click it in the sidebar and choose **Watch for flashing (1 minute)**, then carry on using it. Desk compares what the page draws with what its own window shows, and works out which of the two went blank. It keeps only brightness numbers, never pictures of your screen. When it finishes, right-click again and choose **Copy a report on this app**.
