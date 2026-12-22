@@ -225,7 +225,7 @@ function paintCalendar(scrollToNow = false) {
   const legend = feeds.map((f) => `
     <button class="cal-chip${CAL.hidden.has(f.id) ? ' off' : ''}" data-feed="${f.id}" title="${CAL.errors[f.id] ? calEsc(CAL.errors[f.id]) : 'Show or hide'}">
       <i style="background:${f.color}"></i>${calEsc(f.name)}${CAL.errors[f.id] ? ' <b class="cal-warn">!</b>' : ''}
-    </button>`).join('') + (typeof openTodos === 'function' && openTodos().some((t) => t.at) ? `
+    </button>`).join('') + (typeof openTodos === 'function' && openTodos().some((t) => t.at || t.on) ? `
     <button class="cal-chip${CAL.hidden.has('todo') ? ' off' : ''}" data-feed="todo" title="Show or hide timed to-dos"><i style="background:${TODO_FEED.color}"></i>To-do</button>` : '');
 
   const allDay = days.map((d) => {
@@ -349,7 +349,7 @@ function showEventCard(e, rect) {
     ${desc ? `<p>${calEsc(desc)}</p>` : ''}
     ${(() => { const ds = typeof docsForEvent === 'function' ? docsForEvent(e) : []; return ds.length ? `<div class="cal-docs">${ds.map((d) => `<button class="ghost" data-doc="${calEsc(d.id)}">▤ ${calEsc(d.title)}</button>`).join('')}</div>` : ''; })()}
     ${join ? `<div class="cal-join"><button class="primary" data-join="${calEsc(join)}">${typeof CALLS !== 'undefined' && CALLS.inDesk ? 'Join in Desk' : 'Join meeting'}</button>${typeof CALLS !== 'undefined' && CALLS.inDesk ? `<button class="ghost" data-joinapp="${calEsc(join)}" title="Open in the Teams or Zoom app instead">App</button>` : ''}</div>` : ''}
-    ${e.todoId ? `<div class="cal-todo-btns"><button class="primary" data-tododone="${calEsc(e.todoId)}">Done</button><button class="ghost" data-todoedit="${calEsc(e.todoId)}">Change time</button></div>` : ''}`;
+    ${e.todoId ? `<div class="cal-todo-btns"><button class="primary" data-tododone="${calEsc(e.todoId)}">Done</button><button class="ghost" data-todoedit="${calEsc(e.todoId)}">Change day</button></div>` : ''}`;
   card.hidden = false;
   const x = Math.min(rect.right + 8, innerWidth - 340), y = Math.min(rect.top, innerHeight - card.offsetHeight - 16);
   card.style.left = (x < rect.right ? Math.max(8, rect.left - 340) : x) + 'px';
@@ -371,7 +371,7 @@ function showEventCard(e, rect) {
     const done = ev.target.closest('[data-tododone]');
     if (done) { const t = TODO.items.find((x) => x.id === done.dataset.tododone); if (t) finishTodo(t, done); card.hidden = true; }
     const edit = ev.target.closest('[data-todoedit]');
-    if (edit) { card.hidden = true; TODO.showAll = true; toggleTodo(true); const row = drawer.querySelector(`.todo-row[data-id="${edit.dataset.todoedit}"]`); const t = TODO.items.find((x) => x.id === edit.dataset.todoedit); if (row && t) editWhen(row, t); }
+    if (edit) { card.hidden = true; openWhen(TODO.items.find((x) => x.id === edit.dataset.todoedit)); }
   };
 }
 document.addEventListener('mousedown', (e) => {

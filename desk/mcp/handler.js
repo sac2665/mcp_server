@@ -14,7 +14,7 @@ const TOOLS = [
         text: { type: 'string', description: 'The to-do, as a short action.' },
         due: { type: 'string', description: 'Optional: when it is due, e.g. "Friday" or "3 Jan".' },
         top: { type: 'boolean', description: 'Optional: put it at the top of the list.' },
-        start: { type: 'string', description: 'Optional: when to do it, as a local date and time, e.g. "2026-12-22T14:30". It then appears in their calendar.' },
+        start: { type: 'string', description: 'Optional: when to do it, as a local date and time, e.g. "2026-12-22T14:30", or just a day, e.g. "2027-01-04". It waits under Later until then and appears in their calendar.' },
         minutes: { type: 'integer', description: 'Optional: how long it takes, in minutes (default 15 when a start is given).' },
       },
       required: ['text'],
@@ -27,10 +27,10 @@ const TOOLS = [
   },
   {
     name: 'schedule_todo',
-    description: "Give an existing to-do a time slot so it shows in the user's calendar. Pass the id from list_todos (or words from it), a start time and optionally minutes.",
+    description: "Give an existing to-do a day, or a day and time, so it waits until then and shows in the user's calendar. Pass the id from list_todos (or words from it), a start time and optionally minutes.",
     inputSchema: {
       type: 'object',
-      properties: { id: { type: 'string' }, text: { type: 'string' }, start: { type: 'string', description: 'Local date and time, e.g. "2026-12-22T14:30".' }, minutes: { type: 'integer' } },
+      properties: { id: { type: 'string' }, text: { type: 'string' }, start: { type: 'string', description: 'Local date and time, e.g. "2026-12-22T14:30", or just a day, e.g. "2027-01-04".' }, minutes: { type: 'integer' } },
       required: ['start'],
     },
   },

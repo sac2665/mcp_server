@@ -2,7 +2,7 @@
 'use strict';
 
 const TODO_STORE = 'desk.todo.v1';
-const TODO = { items: JSON.parse(localStorage.getItem(TODO_STORE) || '[]'), showDone: false, showAll: false };
+const TODO = { items: JSON.parse(localStorage.getItem(TODO_STORE) || '[]'), showDone: false, showAll: false, showLater: false, sel: null, nowId: null, prepId: null };
 startGame(TODO.items);
 const tEsc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function saveTodos() {
@@ -85,17 +85,24 @@ function parseWhen(input) {
     }
   }
   text = text.replace(/\s+/g, ' ').trim().replace(/[,\s]+$/, '');
-  return { text: text || input.trim(), at, mins };
+  let on = null;
+  const end = dayAtEnd(text);
+  if (end) {
+    text = end.text;
+    if (at) { const t = { at }; setTodoDay(t, end.key); at = t.at; } else on = end.key;
+  }
+  return { text: text || input.trim(), at, mins, on };
 }
 function todoWhenText(t, short = false) {
+  if (!t.at && t.on) return isLater(t) ? dayLabel(t.on) : '';
   if (!t.at) return t.mins ? `${t.mins} min` : '';
   const d = new Date(t.at), now = new Date();
   const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5);
   const day = days === 0 ? (short ? '' : 'Today ') : days === 1 ? 'Tomorrow ' : days > 1 && days < 7 ? d.toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ';
   return `${day}${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${t.mins || 15} min`;
 }
-const todoWhenHTML = (t, attr) => t.at || t.mins
-  ? `<button class="todo-when${t.at && t.at < Date.now() && !t.done ? ' late' : ''}" ${attr}="when" title="Change the time">◷ ${tEsc(todoWhenText(t))}</button>` : '';
+const todoWhenHTML = (t, attr) => todoWhenText(t)
+  ? `<button class="todo-when${t.at && t.at < Date.now() && !t.done ? ' late' : ''}" ${attr}="when" title="Change the day or time">◷ ${tEsc(todoWhenText(t))}</button>` : '';
 
 // Timed to-dos as calendar entries (used by calendar.js).
 const TODO_FEED = { id: 'todo', name: 'To-do', color: '#f5a524' };
@@ -103,19 +110,23 @@ function todoEvents(from, to) {
   return openTodos().filter((t) => t.at && t.at < +to && t.at + (t.mins || 15) * 60e3 > +from).map((t) => ({
     uid: 'todo-' + t.id, todoId: t.id, title: todoPlain(t.text), start: new Date(t.at), end: new Date(t.at + (t.mins || 15) * 60e3),
     allDay: false, location: '', description: '', feeds: ['todo'],
-  }));
+  })).concat(openTodos().filter((t) => !t.at && t.on).map((t) => {
+    const start = keyDate(t.on), end = new Date(start); end.setDate(end.getDate() + 1);
+    return { uid: 'todo-' + t.id, todoId: t.id, title: todoPlain(t.text), start, end, allDay: true, location: '', description: '', feeds: ['todo'] };
+  }).filter((e) => e.start < to && e.end > from));
 }
 
-function addTodo(text, { top = false, source = null, at = null, mins = null, parse = false } = {}) {
+function addTodo(text, { top = false, source = null, at = null, mins = null, on = null, parse = false } = {}) {
   text = text.trim();
   if (!text) return;
-  if (parse) ({ text, at, mins } = { ...parseWhen(text), ...(at ? { at } : {}), ...(mins ? { mins } : {}) });
+  if (parse) ({ text, at, mins, on } = { ...parseWhen(text), ...(at ? { at } : {}), ...(mins ? { mins } : {}), ...(on ? { on } : {}) });
   const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text, done: false, created: Date.now() };
-  if (at) t.at = +at;
+  if (at) t.at = +at; else if (on) t.on = on;
   if (mins) t.mins = Math.max(1, Math.min(600, Math.round(+mins)));
   if (source && (source.url || source.title)) t.source = { url: source.url || '', title: (source.title || '').slice(0, 80), ...(source.profile ? { profile: source.profile } : {}) };
   top ? TODO.items.unshift(t) : TODO.items.push(t);
   saveTodos(); paintTodos();
+  if (parse && isLater(t)) toast(`Added for ${dayLabel(todoDay(t))}`);
 }
 
 // ---------- Drawer ----------
@@ -143,25 +154,30 @@ function toggleTodo(force) {
 }
 
 function paintTodos() {
-  const open = openTodos(), done = TODO.items.filter((t) => t.done);
-  drawer.querySelector('.todo-sub').textContent = open.length ? `${open.length} open` : '';
+  const open = currentTodos(), later = laterTodos(), done = TODO.items.filter((t) => t.done), sel = TODO.sel;
+  drawer.classList.toggle('selecting', !!sel);
+  drawer.querySelector('.todo-sub').textContent = [open.length && `${open.length} to do`, later.length && `${later.length} later`].filter(Boolean).join(' · ');
   const row = (t) => `
-    <div class="todo-row${t.done ? ' done' : ''}" data-id="${t.id}" draggable="${!t.done}">
-      <button class="todo-check" data-t="check" title="${t.done ? 'Mark as not done' : 'Done'}">${t.done ? '✓' : ''}</button>
+    <div class="todo-row${t.done ? ' done' : ''}${sel?.has(t.id) ? ' sel' : ''}" data-id="${t.id}" draggable="${!t.done && !sel}">
+      ${t.done || sel ? '' : '<span class="todo-grip" title="Drag to move">⠿</span>'}
+      <button class="todo-check" data-t="check" title="${t.done ? 'Mark as not done' : sel ? 'Pick' : 'Done'}">${t.done || sel?.has(t.id) ? '✓' : ''}</button>
       ${t.done ? '' : `<span class="todo-ico">${todoIcon(t)}</span>`}
-      <div class="todo-body"><div class="todo-text" data-t="edit">${todoTextHTML(t.text)}</div>${todoWhenHTML(t, 'data-t')}${srcHTML(t, 'data-t')}</div>
-      ${!t.done && waited(t) >= 7 ? `<span class="todo-old" title="Waiting ${waited(t)} days, so it's worth more">${pointsFor(t)} pts</span>` : ''}
+      <div class="todo-body"><div class="todo-text" data-t="edit">${todoTextHTML(t.text)}</div>${t.at || !isLater(t) ? todoWhenHTML(t, 'data-t') : ''}${srcHTML(t, 'data-t')}${t.done ? '' : prepHTML(t, 'data-t')}</div>
       ${t.done ? '' : '<button class="todo-del todo-up" data-t="up" title="Do this one now">↑</button>'}
-      ${t.done || t.at ? '' : '<button class="todo-del todo-clock" data-t="when" title="Give it a time in your calendar">◷</button>'}
+      ${t.done ? '' : '<button class="todo-del todo-clock" data-t="when" title="Give it a day or time">◷</button><button class="todo-del todo-prep" data-t="prep" title="Add prep steps or files">+</button>'}
       <button class="todo-del" data-t="del" title="Delete">×</button>
-    </div>`;
-  const now = pickNow(open), rest = open.filter((t) => t !== now), shown = TODO.showAll ? rest : rest.slice(0, 6);
+    </div>${t.done || sel ? '' : prepBoxHTML(t)}`;
+  const now = sel ? null : pickNow(open), rest = open.filter((t) => t !== now), shown = TODO.showAll || sel ? rest : rest.slice(0, 6);
   drawer.querySelector('.todo-score').innerHTML = scoreHTML('data-t');
-  drawer.querySelector('.todo-now').innerHTML = nowHTML(now, 'data-t', open);
-  drawer.querySelector('.todo-list').innerHTML = open.length
-    ? (rest.length ? '<div class="todo-then">After that</div>' : '') + shown.map(row).join('')
-      + (rest.length > 6 ? `<button class="todo-link todo-more" data-t="more">${TODO.showAll ? 'Show fewer' : `Show ${rest.length - 6} more`}</button>` : '')
-    : '<div class="todo-empty">Nothing on the list.<br>Type above, or press ⌘K and type “todo …” from anywhere.<br>Add a time like “Call Priya at 3pm for 5 min” and it shows in your calendar.</div>';
+  drawer.querySelector('.todo-now').innerHTML = sel
+    ? `<div class="todo-when-edit sel-bar"><div class="sel-head"><strong>${sel.size ? `${sel.size} picked` : 'Pick the ones to move'}</strong><button class="todo-link" data-t="sel-all">${open.length && open.every((t) => sel.has(t.id)) ? 'Pick none' : 'Pick all'}</button></div>${dayBoxHTML()}</div>`
+    : nowHTML(now, 'data-t', open);
+  drawer.querySelector('.todo-list').innerHTML = open.length || later.length
+    ? (rest.length ? `<div class="todo-then">${sel ? 'To do' : 'After that'}${sel ? '' : '<button class="todo-link" data-t="select">Move several</button>'}</div>` : '') + shown.map(row).join('')
+      + (rest.length > 6 && !sel ? `<button class="todo-link todo-more" data-t="more">${TODO.showAll ? 'Show fewer' : `Show ${rest.length - 6} more`}</button>` : '')
+      + (later.length ? `<button class="later-head" data-t="later">${TODO.showLater || sel ? '▾' : '▸'} Later <span>${later.length}</span><em>${TODO.showLater || sel ? '' : `next is ${dayLabel(todoDay(later[0]))}`}</em></button>` : '')
+      + (TODO.showLater || sel ? later.map((t, i) => (i && todoDay(later[i - 1]) === todoDay(t) ? '' : `<div class="todo-then">${dayLabel(todoDay(t))}</div>`) + row(t)).join('') : '')
+    : '<div class="todo-empty">Nothing on the list.<br>Type above, or press ⌘K and type “todo …” from anywhere.<br>Add a day like “Call Priya on 5 Jan”, or a time like “at 3pm for 5 min”.</div>';
   drawer.querySelector('.todo-foot').innerHTML = done.length ? `
     <button class="todo-link" data-t="showdone">${TODO.showDone ? 'Hide' : 'Show'} ${done.length} done</button>
     ${TODO.showDone ? `<button class="todo-link" data-t="clear">Clear done</button>` : ''}
@@ -178,9 +194,15 @@ todoInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopP
 
 drawer.addEventListener('click', (e) => {
   const act = e.target.closest('[data-t]')?.dataset.t;
-  const id = e.target.closest('.todo-row')?.dataset.id;
+  const id = e.target.closest('.todo-row, .prep-box')?.dataset.id;
   const t = TODO.items.find((x) => x.id === id);
   if (act === 'close') toggleTodo(false);
+  if (/^when-/.test(act || '')) { dayAction(act, e.target); return; }
+  if (act === 'select') { TODO.sel = new Set(); paintTodos(); drawer.querySelector('.todo-scroll').scrollTop = 0; return; }
+  if (act === 'sel-all') { const all = currentTodos(); TODO.sel = new Set(all.every((x) => TODO.sel.has(x.id)) ? [] : all.map((x) => x.id)); paintTodos(); return; }
+  if (TODO.sel && t && !t.done) { TODO.sel.has(id) ? TODO.sel.delete(id) : TODO.sel.add(id); paintTodos(); return; }
+  if (t && /^(prep|step|file)/.test(act || '')) { prepAction(act, t, e.target); return; }
+  if (act === 'later') { TODO.showLater = !TODO.showLater; paintTodos(); return; }
   if (act === 'when' && t) { editWhen(e.target.closest('.todo-row'), t); return; }
   if (act === 'when-save' || act === 'when-clear') {
     const box = e.target.closest('.todo-when-edit'), tt = TODO.items.find((x) => x.id === box.dataset.id);
@@ -213,23 +235,9 @@ drawer.addEventListener('click', (e) => {
 // Put one at the top and make it the one to do now.
 function doNow(t) {
   TODO.items = [t, ...TODO.items.filter((x) => x !== t)];
+  if (isLater(t)) { delete t.on; if (t.at) setTodoDay(t, dayKey()); }
   delete GAME.skip[t.id]; TODO.nowId = t.id; gameSave(); saveTodos(); paintTodos();
   drawer.querySelector('.todo-scroll').scrollTop = 0;
-}
-
-function editWhen(row, t) {
-  drawer.querySelectorAll('.todo-when-edit').forEach((x) => x.remove());
-  const d = t.at ? new Date(t.at) : (() => { const x = new Date(); x.setMinutes(x.getMinutes() < 30 ? 30 : 60, 0, 0); return x; })();
-  const pad = (n) => String(n).padStart(2, '0');
-  const box = document.createElement('div');
-  box.className = 'todo-when-edit'; box.dataset.id = t.id;
-  box.innerHTML = `
-    <input type="date" name="d" value="${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}">
-    <input type="time" name="h" value="${pad(d.getHours())}:${pad(d.getMinutes())}" step="300">
-    <select name="m">${[5, 10, 15, 30, 45, 60, 90, 120].map((m) => `<option value="${m}"${(t.mins || 15) === m ? ' selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' hr'}</option>`).join('')}</select>
-    <div class="todo-when-btns"><button class="primary" data-t="when-save">Save</button>${t.at ? '<button class="ghost" data-t="when-clear">No time</button>' : ''}<button class="ghost" data-t="when-cancel">Cancel</button></div>`;
-  row.after(box);
-  box.querySelector('[name=h]').focus();
 }
 
 // A nudge when a timed to-do is due.
@@ -264,48 +272,33 @@ function editTodo(el, t) {
   el.onblur = () => finish(true);
 }
 
-// Drag to reorder
-let dragId = null;
-drawer.addEventListener('dragstart', (e) => { dragId = e.target.closest('.todo-row')?.dataset.id; e.target.classList.add('dragging'); });
-drawer.addEventListener('dragend', (e) => { e.target.classList?.remove('dragging'); dragId = null; });
-drawer.addEventListener('dragover', (e) => {
-  const over = e.target.closest('.todo-list .todo-row');
-  if (!dragId || !over || over.dataset.id === dragId) return;
-  e.preventDefault();
-  const from = TODO.items.findIndex((x) => x.id === dragId);
-  const [moved] = TODO.items.splice(from, 1);
-  const to = TODO.items.findIndex((x) => x.id === over.dataset.id);
-  const after = e.clientY > over.getBoundingClientRect().top + over.offsetHeight / 2;
-  TODO.items.splice(to + (after ? 1 : 0), 0, moved);
-  const list = drawer.querySelector('.todo-list');
-  const dragged = list.querySelector(`[data-id="${dragId}"]`);
-  after ? over.after(dragged) : over.before(dragged);
-});
-drawer.addEventListener('drop', (e) => { e.preventDefault(); saveTodos(); });
-
 // ---------- Sidebar count and Home ----------
 function paintTodoCount() {
   const b = document.getElementById('todo-count');
-  const open = openTodos();
+  const open = currentTodos();
   if (b) { const n = open.length; b.textContent = n || ''; b.hidden = !n; }
   const sub = document.getElementById('todo-sub');
   const now = pickNow(open);
-  if (sub) sub.textContent = now ? todoPlain(now.text) : 'Nothing on the list';
+  if (sub) sub.textContent = now ? todoPlain(now.text) : laterTodos().length ? 'Nothing for today' : 'Nothing on the list';
 }
 function paintHomeTodos() {
   const box = document.getElementById('home-todo');
   if (!box) return;
-  const open = openTodos(), now = pickNow(open), rest = open.filter((t) => t !== now);
+  const open = currentTodos(), later = laterTodos(), now = pickNow(open), rest = open.filter((t) => t !== now);
   box.dataset.for = `${dayKey()} ${now?.id}`;
   box.innerHTML = `
     <div class="ht-head"><h4>To-do</h4><button class="todo-link" data-ht="open">${open.length > 4 ? `All ${open.length}` : 'Open list'} <kbd>⌘J</kbd></button></div>
     ${scoreHTML('data-ht')}${nowHTML(now, 'data-ht', open)}
-    ${rest.slice(0, 3).map((t) => `<div class="ht-row" data-id="${t.id}"><button class="todo-check" data-ht="check"></button><span class="todo-ico">${todoIcon(t)}</span><span class="ht-body"><span class="ht-text">${todoTextHTML(t.text)}</span>${t.at ? `<span class="todo-when">◷ ${tEsc(todoWhenText(t))}</span>` : ''}${srcHTML(t, 'data-ht')}</span></div>`).join('')}
+    ${rest.slice(0, 3).map((t) => `<div class="ht-row" data-id="${t.id}" draggable="true"><button class="todo-check" data-ht="check"></button><span class="todo-ico">${todoIcon(t)}</span><span class="ht-body"><span class="ht-text">${todoTextHTML(t.text)}</span>${t.at ? `<span class="todo-when">◷ ${tEsc(todoWhenText(t))}</span>` : ''}${srcHTML(t, 'data-ht')}${prepHTML(t, 'data-ht')}</span><button class="todo-del" data-ht="when" title="Give it a day or time">◷</button></div>`).join('')}
+    ${later.length ? `<button class="todo-link ht-later" data-ht="later">${later.length} for later · next is ${dayLabel(todoDay(later[0]))}</button>` : ''}
     <form class="ht-add"><input placeholder="+ Add a to-do" autocomplete="off"></form>`;
 }
 document.addEventListener('click', (e) => {
   const act = e.target.closest('#home-todo [data-ht]')?.dataset.ht;
   if (act === 'open') toggleTodo(true);
+  if (/^(prep|step|file)/.test(act || '')) { const t = TODO.items.find((x) => x.id === e.target.closest('.ht-row')?.dataset.id); if (t) prepAction(act, t, e.target); }
+  if (act === 'later') { TODO.showLater = true; toggleTodo(true); }
+  if (act === 'when') openWhen(TODO.items.find((x) => x.id === e.target.closest('.ht-row')?.dataset.id));
   if (act === 'src') {
     const t = TODO.items.find((x) => x.id === e.target.closest('.ht-row')?.dataset.id);
     if (t?.source?.url) openSource(t.source);
@@ -327,20 +320,22 @@ document.addEventListener('submit', (e) => {
   document.querySelector('#home-todo .ht-add input')?.focus();
 });
 
-setTimeout(() => { paintTodoCount(); paintHomeTodos(); }, 0);
+document.addEventListener('DOMContentLoaded', () => { paintTodoCount(); paintHomeTodos(); });   // once every script is in
 // A new day, or something falling due, changes what Home should show.
 setInterval(() => {
   const box = document.getElementById('home-todo'), input = box?.querySelector('.ht-add input');
   if (!box || input?.value || document.activeElement === input) return;
-  if (box.dataset.for !== `${dayKey()} ${pickNow(openTodos())?.id}`) paintHomeTodos();
+  if (box.dataset.for !== `${dayKey()} ${pickNow(currentTodos())?.id}`) { paintHomeTodos(); paintTodoCount(); }
 }, 30e3);
 
 // Used by Desk's MCP tools (mcp/handler.js), so assistants such as Grok Bot can manage the list.
+const DATE_ONLY = /^\d{4}-\d\d-\d\d$/;
 function deskTodoApi(op, a = {}) {
   if (op === 'add') {
     const at = a.start ? Date.parse(a.start) : NaN;
-    addTodo(a.text, { top: !!a.top, source: { title: a.from || 'your assistant' }, at: isNaN(at) ? null : at, mins: a.minutes || null });
-    return { ok: true, when: isNaN(at) ? '' : todoWhenText({ at, mins: a.minutes }) };
+    const on = DATE_ONLY.test(a.start || '') ? a.start : null;
+    addTodo(a.text, { top: !!a.top, source: { title: a.from || 'your assistant' }, on, at: on || isNaN(at) ? null : at, mins: a.minutes || null });
+    return { ok: true, when: on ? dayLabel(on) : isNaN(at) ? '' : todoWhenText({ at, mins: a.minutes }) };
   }
   if (op === 'meetings') return typeof listMeetings === 'function' ? listMeetings(a) : [];
   if (op === 'list') return openTodos().map((t) => ({ id: t.id, text: t.text, when: todoWhenText(t) }));
@@ -353,7 +348,8 @@ function deskTodoApi(op, a = {}) {
       t = many[0];
     }
     if (!t) return { error: 'No open to-do matches that.' };
-    t.at = Date.parse(a.start); if (a.minutes) t.mins = Math.max(1, Math.min(600, Math.round(+a.minutes)));
+    if (DATE_ONLY.test(a.start)) { delete t.at; delete t.mins; setTodoDay(t, a.start); saveTodos(); paintTodos(); return { scheduled: `${t.text}, ${dayLabel(a.start)}` }; }
+    delete t.on; t.at = Date.parse(a.start); if (a.minutes) t.mins = Math.max(1, Math.min(600, Math.round(+a.minutes)));
     delete t.notified; saveTodos(); paintTodos();
     return { scheduled: `${t.text}, ${todoWhenText(t)}` };
   }

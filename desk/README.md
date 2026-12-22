@@ -80,14 +80,19 @@ Things to know:
 
 Press ⌘J from anywhere, including inside Outlook or a terminal, and the list slides in from the right. Type and press Enter to add. Click a line to edit it, drag to reorder, and tick to complete. Your top five also sit on the Home screen with an add box, and from ⌘K you can type `todo call the bank` to add one without opening anything. The list is saved on your Mac.
 
+**Order.** Drag a row by its dots, or drag it on Home. The top one becomes **Do this now**.
+
+**Days.** Hover a to-do and click ◷, or click **Another day** on the top card. Pick Tomorrow, Next week, New year (November and December only) or any date. It waits under **Later** and joins the list on its day. **Move several** lets you pick a batch and move them together. You can also type the day at the end: `Call Priya on 5 Jan`, `Chase invoice next week`, `Review contract in the new year`. Dated to-dos show along the top of the calendar.
+
+**Prep and files.** Hover a to-do and click +, or click **Prep or files** on the top card. Add small steps to tick off first, and attach files or Desk docs. You can also drop files from Finder straight onto a to-do. Desk links to the file rather than copying it, so if you move or delete it, attach it again.
+
 Give a to-do a time and it blocks out that slot in the calendar. Either type it in, like `Call Priya tomorrow at 10am for 5 min`, or hover a to-do and click ◷ to pick a date, time and length (5 minutes up to 2 hours; 15 if you don't say). Timed to-dos show as dashed orange blocks; click one for Done or Change time. Desk pops up a reminder when it's due. These blocks live in Desk's calendar only, not in Outlook.
 
 ### Making it fun
 
 - **Do this now** puts one to-do up front. **Not now** passes over it until tomorrow; the ↑ on any other row brings that one up.
 - **Daily goal:** the ring fills as you tick things off. Click it to change the goal (3, 5, 8 or 10).
-- **Points:** 10 for each to-do, plus 2 for every day it has been waiting, up to 40. They add up to levels.
-- **Streak:** days in a row with at least one done. Quiet weekends don't break it.
+- **Streak:** days in a row with at least one done. Quiet weekends and Christmas (24 December to 3 January) don't break it.
 - Turn the sound off at the bottom of the list, once you've ticked something off.
 
 ## If a web app flashes or goes blank

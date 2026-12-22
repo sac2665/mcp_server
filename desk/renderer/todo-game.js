@@ -1,5 +1,5 @@
-// Desk: the fun part of the to-do list. A daily goal, a streak, points that
-// grow the longer something has waited, and a small celebration on each tick.
+// Desk: the fun part of the to-do list. A daily goal, a streak and a
+// small celebration on each tick.
 'use strict';
 
 const GAME_STORE = 'desk.todo.game.v1';
@@ -8,22 +8,19 @@ const gameSave = () => localStorage.setItem(GAME_STORE, JSON.stringify(GAME));
 const dayKey = (ms = Date.now()) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysBack = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
 const waited = (t, now = Date.now()) => t.created ? Math.max(0, Math.floor((now - t.created) / 864e5)) : 0;
-const pointsFor = (t, now) => 10 + Math.min(30, waited(t, now) * 2);   // 10, plus 2 for each day it has waited, up to 40
 
-// days: { '2026-01-31': { n, pts, ids: { todoId: pts } } }. Kept apart from the
-// list, so clearing finished to-dos doesn't wipe your score.
+// days: { '2026-01-31': { n, goal, ids: { todoId: 1 } } }. Kept apart from the
+// list, so clearing finished to-dos doesn't wipe your week.
 function recordDone(t) {
-  const d = (GAME.days[dayKey(t.doneAt)] ||= { n: 0, pts: 0, ids: {} });
-  if (d.ids?.[t.id]) return 0;
-  const pts = pointsFor(t, t.doneAt);
-  d.n++; d.pts += pts; (d.ids ||= {})[t.id] = pts;
+  const d = (GAME.days[dayKey(t.doneAt)] ||= { n: 0, ids: {} });
+  if (d.ids?.[t.id]) return;
+  d.n++; (d.ids ||= {})[t.id] = 1;
   gameSave();
-  return pts;
 }
 function recordUndone(t) {
   for (const d of Object.values(GAME.days)) {
     if (!d.ids?.[t.id]) continue;
-    d.n--; d.pts -= d.ids[t.id]; delete d.ids[t.id];
+    d.n--; delete d.ids[t.id];
   }
   gameSave();
 }
@@ -33,22 +30,24 @@ function startGame(items) {
   const old = dayKey(+daysBack(30));
   for (const [k, d] of Object.entries(GAME.days)) if (k < old) delete d.ids;
   for (const [id, k] of Object.entries(GAME.skip)) if (k !== dayKey()) delete GAME.skip[id];
+  for (const d of Object.values(GAME.days)) delete d.pts;
   gameSave();
 }
 const doneToday = () => GAME.days[dayKey()]?.n || 0;
-// Days in a row with something ticked off. A quiet weekend doesn't break it,
-// and nor does today until it's over.
+// Days in a row with something ticked off. A quiet weekend or Christmas
+// (24 December to 3 January) doesn't break it, and nor does today until it's over.
+const dayOff = (d) => !(d.getDay() % 6) || (d.getMonth() === 11 && d.getDate() >= 24) || (d.getMonth() === 0 && d.getDate() <= 3);
 function streak() {
   let n = 0;
   for (let i = 0; i < 1000; i++) {
     const d = daysBack(i);
     if (GAME.days[dayKey(+d)]?.n) n++;
-    else if (i && d.getDay() % 6) break;
+    else if (i && !dayOff(d)) break;
   }
   return n;
 }
-const totalPoints = () => Object.values(GAME.days).reduce((s, d) => s + d.pts, 0);
-const levelAt = (pts) => Math.floor(Math.sqrt(pts / 50)) + 1;
+// Your goal, or everything there is to do today if that's less.
+const goalToday = () => Math.min(GAME.goal, doneToday() + currentTodos().length);
 
 // ---------- Which one to do now ----------
 // Something due, else the top of the list. "Not now" passes over it until tomorrow.
@@ -78,25 +77,26 @@ const todoIcon = (t) => (TODO_ICONS.find(([re]) => re.test(String(t.text).replac
 
 // ---------- What it looks like ----------
 function scoreHTML(attr) {
-  const n = doneToday(), goal = GAME.goal, s = streak(), pts = totalPoints(), len = 2 * Math.PI * 22;
-  const line = n >= goal ? 'Goal met' : n ? `${goal - n} to go` : 'Tick one off';
+  const n = doneToday(), goal = goalToday(), s = streak(), len = 2 * Math.PI * 22;
+  const line = !goal ? 'Enjoy the quiet' : n >= goal ? 'Goal met' : n ? `${goal - n} to go` : 'Tick one off';
   const bars = [6, 5, 4, 3, 2, 1, 0].map((i) => {
-    const d = daysBack(i), c = GAME.days[dayKey(+d)]?.n || 0;
-    return `<span class="${i ? '' : 'today'}" title="${d.toLocaleDateString('en-GB', { weekday: 'long' })}: ${c} done"><i class="${c >= goal ? 'full' : c ? 'some' : ''}" style="height:${4 + Math.round(20 * Math.min(1, c / goal))}px"></i>${d.toLocaleDateString('en-GB', { weekday: 'narrow' })}</span>`;
+    const d = daysBack(i), day = GAME.days[dayKey(+d)], c = day?.n || 0, g = (i ? day?.goal : goal) || GAME.goal;
+    return `<span class="${i ? '' : 'today'}" title="${d.toLocaleDateString('en-GB', { weekday: 'long' })}: ${c} done"><i class="${c >= g ? 'full' : c ? 'some' : ''}" style="height:${4 + Math.round(20 * Math.min(1, c / g))}px"></i>${d.toLocaleDateString('en-GB', { weekday: 'narrow' })}</span>`;
   }).join('');
-  return `<div class="score${n >= goal ? ' met' : ''}">
+  return `<div class="score${n && n >= goal ? ' met' : ''}">
     <button class="score-ring" ${attr}="goal" title="${n} done today. Click to change your daily goal."><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="22"/>${n ? `<circle class="on" cx="26" cy="26" r="22" stroke-dasharray="${len * Math.min(1, n / goal)} ${len}"/>` : ''}</svg><b>${n}</b></button>
-    <div class="score-text"><strong>${n} of ${goal} today</strong><span>${line} · Level ${levelAt(pts)}</span>${s > 1 ? `<span>🔥 ${s} days in a row</span>` : ''}</div>
+    <div class="score-text"><strong>${goal ? `${n} of ${goal} today` : 'Nothing for today'}</strong><span>${line}</span>${s > 1 ? `<span>🔥 ${s} days in a row</span>` : ''}</div>
     <div class="score-week">${bars}</div></div>`;
 }
 function nowHTML(t, attr, open) {
-  if (!t) return open.length ? `<div class="now-none">You've passed on everything for today. <button class="todo-link" ${attr}="unskip">Bring them back</button></div>` : '';
-  const w = waited(t);
-  return `<div class="now ${attr === 'data-t' ? 'todo-row' : 'ht-row'}" data-id="${t.id}">
+  const later = laterTodos().length;
+  if (!t) return !open.length && later ? `<div class="now-none">${doneToday() ? 'All clear for today' : 'Nothing to do today'}.</div>` : open.length ? `<div class="now-none">You've passed on everything for today. <button class="todo-link" ${attr}="unskip">Bring them back</button></div>` : '';
+  const w = t.on ? 0 : waited(t);
+  return `<div class="now ${attr === 'data-t' ? 'todo-row' : 'ht-row'}" data-id="${t.id}" draggable="true">
     <span class="now-ico">${todoIcon(t)}</span>
-    <div class="now-body"><span class="now-label">Do this now · ${pointsFor(t)} points${w > 1 ? ` · waiting ${w} days` : ''}</span>
-      <div class="todo-text now-text" ${attr}="edit">${todoTextHTML(t.text)}</div>${todoWhenHTML(t, attr)}${srcHTML(t, attr)}
-      <div class="now-btns"><button class="now-done" ${attr}="check">Done</button>${open.length > 1 ? `<button class="now-skip" ${attr}="skip" title="Show me a different one. This stays on the list.">Not now</button>` : ''}</div></div></div>`;
+    <div class="now-body"><span class="now-label">Do this now${w > 1 ? ` · waiting ${w} days` : ''}</span>
+      <div class="todo-text now-text" ${attr}="edit">${todoTextHTML(t.text)}</div>${todoWhenHTML(t, attr)}${srcHTML(t, attr)}${prepHTML(t, attr, true)}
+      <div class="now-btns"><button class="now-done" ${attr}="check">Done</button>${open.length > 1 ? `<button class="now-skip" ${attr}="skip" title="Show me a different one. This stays on the list.">Not now</button>` : ''}<button class="now-skip" ${attr}="when" title="Give it a day">Another day</button></div></div></div>${attr === 'data-t' ? prepBoxHTML(t) : ''}`;
 }
 function cycleGoal() {
   const g = [3, 5, 8, 10];
@@ -121,12 +121,7 @@ function chime(big) {
   } catch { /* no sound available */ }
 }
 // Drawn on a small canvas around the tick, not the whole window.
-function burst(x, y, big, label) {
-  if (label) {
-    const f = document.createElement('div');
-    f.className = 'pts-float'; f.textContent = label; f.style.left = `${x}px`; f.style.top = `${y}px`;
-    document.body.appendChild(f); setTimeout(() => f.remove(), 1100);
-  }
+function burst(x, y, big) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const size = big ? 640 : 240, c = document.createElement('canvas'), k = devicePixelRatio || 1;
   c.className = 'confetti'; c.width = c.height = size * k;
@@ -157,19 +152,18 @@ function burst(x, y, big, label) {
 // Tick a to-do off. Pass the thing that was clicked to celebrate there.
 function finishTodo(t, from) {
   if (t.done) return;
-  const before = levelAt(totalPoints());
   t.done = true; t.doneAt = Date.now(); delete GAME.skip[t.id];
-  const pts = recordDone(t);
+  recordDone(t);
+  GAME.days[dayKey()].goal = goalToday(); gameSave();
   const repaint = () => { saveTodos(); paintTodos(); };
   if (!from) { repaint(); return; }
-  const n = doneToday(), left = openTodos().length, level = levelAt(totalPoints());
-  const big = n === GAME.goal || !left || level > before;
+  const n = doneToday(), left = currentTodos().length;
+  const big = n === GAME.goal || !left;
   const r = from.getBoundingClientRect();
-  burst(r.left + r.width / 2, r.top + r.height / 2, big, `+${pts}`);
+  burst(r.left + r.width / 2, r.top + r.height / 2, big);
   chime(big);
-  if (!left) toast('All clear. Nothing left on the list.');
+  if (!left) toast('All clear for today');
   else if (n === GAME.goal) toast(`That's your ${GAME.goal} for today`);
-  else if (level > before) toast(`Level ${level}`);
   from.closest('.todo-row, .ht-row')?.classList.add('ticking');
   localStorage.setItem(TODO_STORE, JSON.stringify(TODO.items));   // saved now, redrawn once the row has gone
   setTimeout(repaint, 420);
