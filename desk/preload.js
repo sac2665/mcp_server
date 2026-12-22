@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('desk', {
   dock: (appName, ratio) => ipcRenderer.invoke('desk:dock', appName, ratio),
   undock: () => ipcRenderer.invoke('desk:undock'),
   setDockRatio: (ratio) => ipcRenderer.invoke('desk:dock-ratio', ratio),
+  fixPermission: (which) => ipcRenderer.invoke('desk:fix-permission', which),
   openPermissionSettings: (which) => ipcRenderer.invoke('desk:open-permission-settings', which),
   onDockRatio: (fn) => ipcRenderer.on('desk:dock-ratio', (_e, r) => fn(r)),
   openExternal: (url) => ipcRenderer.invoke('desk:open-external', url),

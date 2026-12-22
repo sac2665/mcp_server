@@ -192,6 +192,10 @@ const dest = path.join(appsDir, 'Desk.app');
 // Quit a running copy first.
 if (fs.existsSync(dest)) { try { run('osascript', ['-e', `tell application "${dest}" to quit`]); } catch {} }
 
+// What macOS checks its approvals against, to compare with the new copy below.
+const requirement = () => { try { return run('codesign', ['-d', '-r-', dest]).toString().split('\n').find((l) => l.includes('=>'))?.trim() || ''; } catch { return ''; } };
+const wasSigned = fs.existsSync(dest) ? requirement() : '';
+
 console.log(`Making ${dest}…`);
 fs.rmSync(dest, { recursive: true, force: true });
 run('ditto', [src, dest]);                         // ditto keeps the framework symlinks intact
@@ -286,7 +290,13 @@ try {
   console.warn('Signing with the Desk certificate failed, using a one-off signature instead:', e.message);
   run('codesign', ['--force', '--deep', '--sign', '-', dest]);
 }
-if (identity) console.log('Signed with your Desk certificate, so permissions stick across updates.');
+const nowSigned = requirement();
+if (nowSigned.includes('certificate')) console.log('Signed with your Desk certificate, so permissions stick across updates.');
+if (wasSigned && nowSigned && wasSigned !== nowSigned) {
+  // Approvals given to the old signature look switched on but don't count, so clear them.
+  for (const service of ['Accessibility', 'AppleEvents']) { try { run('/usr/bin/tccutil', ['reset', service, 'app.desk.mac']); } catch {} }
+  console.log('Desk\'s signature changed, so macOS will ask you to approve moving windows once more.');
+}
 try { run('touch', [dest]); run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-f', dest]); } catch {}
 
 // "Add to Desk To-do" in every app's right-click > Services menu.

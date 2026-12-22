@@ -675,6 +675,7 @@ function openUrl(url, opts, profile) {
   return tab;
 }
 
+const permAsked = new Set();
 // Mac apps open docked: Desk takes the left of the screen, the app snaps into the right.
 async function launchNative(item, { dock = item.dock !== false } = {}) {
   const canDock = DEMO || window.desk.platform === 'darwin';
@@ -694,7 +695,12 @@ async function launchNative(item, { dock = item.dock !== false } = {}) {
     return;
   }
   S.docked = null; renderNav();
-  if (r.needsPermission) return permissionHelp(r.needsPermission, item);
+  if (r.needsPermission) {
+    // Explain once each time Desk is opened, not on every click.
+    if (!permAsked.has(r.needsPermission)) { permAsked.add(r.needsPermission); permissionHelp(r.needsPermission, item); }
+    else toast(`Opened ${item.name}. To snap it beside Desk, press ⌘K and type “permission”`);
+    return;
+  }
   toast(r.error || `Couldn't dock ${item.name}`);
 }
 async function undockApp() {
@@ -725,29 +731,32 @@ function permissionHelp(which, item) {
        <li>Switch on Desk. ${whoAmI()} If it isn't listed, click <b>+</b> and add it.</li>
        <li>Quit Desk with ⌘Q and start it again.</li>
        <li>On your iPhone: Settings, Apps, Messages, Text Message Forwarding, and switch on this Mac. That brings ordinary SMS codes across too, not just iMessages.</li></ol>`
-    : which === 'copy'
-    ? `<p>To add selected text from any app with ⌥⌘J, Desk presses ⌘C for you, which needs macOS's permission to control your keyboard. This is a one-off.</p>
-       <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Accessibility).</li>
-       <li>Switch on Desk. ${whoAmI()} If it isn't listed, click <b>+</b> and add it.</li>
-       <li>Select some text in any app and press ⌥⌘J again.</li></ol>`
-    : which === 'automation'
-    ? `<p>macOS needs to let Desk move windows for you. This is a one-off.</p>
-       <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Automation).</li>
-       <li>Find Desk and switch on <b>System Events</b>. ${whoAmI()}</li>
-       <li>Click ${esc(item.name)} in Desk again.</li></ol>`
-    : `<p>To snap ${esc(item.name)} beside Desk, macOS needs you to allow Desk to move windows. This is a one-off. ${esc(item.name)} has opened anyway.</p>
-       <ol><li>Click <b>Open Settings</b> below (Privacy &amp; Security, Accessibility).</li>
-       <li>Switch on Desk. ${whoAmI()} If it isn't listed, click <b>+</b> and add it.</li>
-       <li>Quit Desk with ⌘Q, start it again, and click ${esc(item.name)}.</li></ol>`;
+    : `<p>${which === 'copy' ? 'To add selected text from any app with ⌥⌘J, Desk presses ⌘C for you, and macOS has to allow that.' : `To snap ${esc(item.name)} beside Desk, macOS has to let Desk move windows.${which === 'automation' ? '' : ` ${esc(item.name)} has opened anyway.`}`}</p>
+       <p><b>Already switched it on?</b> After Desk is reinstalled, macOS can show the switch as on but ignore it. <b>Fix it</b> clears the old approval so you can give it once more, and it should then stick.</p>
+       <ol><li>Click <b>Fix it</b>. macOS will ask about Desk.</li>
+       <li>${which === 'automation' ? 'Click <b>Allow</b>.' : `Click <b>Open System Settings</b> and switch on Desk. ${whoAmI()}`}</li>
+       <li>Come back here. Desk notices by itself.</li></ol>`;
   const title = which === 'fulldisk' ? 'Login codes' : 'One permission needed';
   ov.innerHTML = `<div class="modal perm"><h2>${title}</h2>${body}
-    <div class="modal-actions"><button class="ghost" data-p="close">Not now</button><button class="primary" data-p="open">Open Settings</button></div></div>`;
+    <div class="modal-actions"><button class="ghost" data-p="close">Not now</button>${which === 'fulldisk' ? '<button class="primary" data-p="open">Open Settings</button>' : '<button class="primary" data-p="fix">Fix it</button>'}</div></div>`;
   ov.hidden = false;
   ov.onclick = (e) => {
     const a = e.target.closest('[data-p]')?.dataset.p;
     if (a === 'open') window.desk?.openPermissionSettings(which);
+    if (a === 'fix') fixPermission(which, item);
     if (a) ov.hidden = true;
   };
+}
+async function fixPermission(which, item) {
+  const r = await window.desk.fixPermission(which);
+  if (r.ok) {
+    permAsked.clear();
+    toast('Approved');
+    if (item?.native && which !== 'copy') launchNative(item);
+  } else if (r.manual) {
+    window.desk.openPermissionSettings(which);
+    toast('In the list, pick Desk, click −, then + to add it again');
+  } else if (!r.stopped) toast('Not approved yet. If the switch is on, quit Desk with ⌘Q and open it again');
 }
 // ---------- Login codes ----------
 async function startCodes({ explain = false } = {}) {
@@ -938,6 +947,7 @@ function renderPalette() {
   // Commands
   const cmds = [
     ...(split ? [] : [{ name: 'Open to-do list', key: '⌘J', run: () => toggleTodo(true) }, { name: 'Docs', run: () => openDocsList() }, { name: 'Calls: join in Desk, notetaker…', run: () => openCallSettings() },
+      { name: 'Fix permission to move windows…', run: () => permissionHelp('accessibility', { name: 'Mac apps' }) },
       { name: 'Add from your phone…', run: () => openPhoneSetup() },
       { name: NEWS.hidden ? 'Show news on Home' : 'Hide news on Home', run: () => toggleNews() },
       { name: `Flicker fix: plain window, square page corners (${GFX.plain ? 'on' : 'off'}, restarts Desk)`, run: () => setGraphics({ plain: !GFX.plain }) },

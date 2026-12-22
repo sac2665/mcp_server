@@ -684,9 +684,8 @@ async function placeDockedApp(appName) {
 ipcMain.handle('desk:dock', async (_e, appName, ratio) => {
   if (process.platform !== 'darwin') return { ok: false, error: 'Docking needs macOS' };
   if (typeof ratio === 'number') dock.ratio = Math.min(0.8, Math.max(0.25, ratio));
-  // Ask macOS for the permission up front. The first time, macOS shows its own prompt.
+  // Without permission, just open the app. Desk's own dialog offers to sort it out.
   if (!systemPreferences.isTrustedAccessibilityClient(false)) {
-    systemPreferences.isTrustedAccessibilityClient(true);
     await new Promise((r) => execFile('open', ['-a', appName], () => r()));
     return { ok: false, needsPermission: 'accessibility', launched: true };
   }
@@ -710,6 +709,29 @@ ipcMain.handle('desk:undock', () => { dock.app = null; restoreDesk(); return { o
 ipcMain.handle('desk:dock-ratio', async (_e, ratio) => {
   dock.ratio = Math.min(0.8, Math.max(0.25, ratio));
   return dock.app ? placeDockedApp(dock.app) : { ok: true };
+});
+// macOS ties an approval to the exact signature Desk had when you gave it. If
+// that has changed since, the switch still looks on but no longer counts, and
+// flicking it doesn't help. So clear the old approval, ask once more, and wait
+// for the new one.
+let permissionWait = 0;
+ipcMain.handle('desk:fix-permission', async (_e, which) => {
+  if (process.platform !== 'darwin') return { ok: false };
+  const mine = ++permissionWait, service = which === 'automation' ? 'AppleEvents' : 'Accessibility';
+  if (INSTALLED && (which === 'automation' || !systemPreferences.isTrustedAccessibilityClient(false))) {
+    const failed = await new Promise((r) => execFile('/usr/bin/tccutil', ['reset', service, 'app.desk.mac'], { timeout: 10000 }, (err) => r(!!err)));
+    if (failed) return { ok: false, manual: true };
+  }
+  if (which === 'automation') {                      // this makes macOS ask; it waits for your answer
+    const r = await runAppleScript('tell application "System Events" to return name of first application process', []);
+    return { ok: !r.err };
+  }
+  systemPreferences.isTrustedAccessibilityClient(true);
+  for (let i = 0; i < 180 && mine === permissionWait; i++) {
+    if (systemPreferences.isTrustedAccessibilityClient(false)) return { ok: true };
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return { ok: false, stopped: mine !== permissionWait };
 });
 ipcMain.handle('desk:open-permission-settings', (_e, which) => {
   const pane = { automation: 'Privacy_Automation', fulldisk: 'Privacy_AllFiles' }[which] || 'Privacy_Accessibility';

@@ -33,7 +33,7 @@ It puts Desk in your Applications folder with its own icon. From then on:
 - The red close button hides Desk rather than quitting, so your pages stay loaded. Click its Dock icon or press Option+Space to bring it back. ⌘Q quits.
 - Updates: `git pull`, then quit Desk and open it again. No need to rerun the install.
 
-macOS asks for permissions again for the new app (moving windows for docking, Full Disk Access for login codes), because it sees Desk.app as a different app from Terminal. Switch on Desk in each list when asked.
+macOS asks for permissions again for the new app (moving windows for docking, Full Disk Access for login codes), because it sees Desk.app as a different app from Terminal. Switch on Desk in each list when asked. If Desk keeps asking although it's switched on, press ⌘K, type `permission` and choose **Fix permission to move windows**. macOS is holding an approval for an older copy of Desk, and this replaces it.
 
 ## Shortcuts
 
