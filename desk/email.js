@@ -169,7 +169,11 @@ const linksIn = (html) => [...String(html || '').matchAll(/href=["']([^"']+)["']
 // ---------- Gmail ----------
 function imapClient(email, pass) {
   const { ImapFlow } = require('imapflow');
-  return new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user: email, pass }, logger: false });
+  const c = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user: email, pass }, logger: false });
+  // A dropped connection (Mac asleep, Wi-Fi gone) is raised here as well as
+  // failing the check in progress. With nobody listening, Electron shows an error box.
+  c.on('error', (e) => console.warn('Gmail connection:', e.message));
+  return c;
 }
 async function addGmail({ email, password }) {
   load();
